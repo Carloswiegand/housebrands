@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Grilla Orgánica Housebrands</title>
+
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;700;900&family=Urbanist:wght@400;500;700;900&family=Roboto+Condensed:wght@500;600&display=swap">
+<style>
+/* Layout: barra de marca arriba, resumen de ritmo, y una vista que alterna entre calendario mensual y vista previa del feed; detalle en panel lateral. */
+:root{
+  --bg:#FAFAFA; --surface:#FFFFFF; --ink:#1A1A1A; --muted:#6B6670; --line:#E8E6EC;
+  --accent:#9B7FD4; --accent-pale:#F0EBFA; --accent-ink:#FFFFFF;
+  --e1:#C4ADEA; --e2:#7BBFDC; --e3:#F0A0B8; --e4:#F5D76E; --e5:#9B7FD4;
+  --e1p:#F0EBFA; --e2p:#E8F4FB; --e3p:#FDE8EF; --e4p:#FEF9E7; --e5p:#EDE6FA;
+  --tag:#3D3D3D; --font:'Outfit',system-ui,sans-serif; --font-label:'Outfit',system-ui,sans-serif;
+  --radius:14px;
+}
+:root[data-brand="montana"]{
+  --bg:#FAF9F7; --surface:#FFFFFF; --ink:#1C1917; --muted:#78716C; --line:#E7E4E0;
+  --accent:#4B5320; --accent-pale:#EEF0E2; --accent-ink:#FFFFFF;
+  --e1:#4B5320; --e2:#620203; --e3:#6E7276; --e4:#8A9B55; --e5:#8C3435;
+  --e1p:#EEF0E2; --e2p:#F4E7E7; --e3p:#EDEFF0; --e4p:#F1F3E6; --e5p:#F6ECEC;
+  --tag:#3F3C39; --font:'Urbanist',system-ui,sans-serif; --font-label:'Roboto Condensed','Arial Narrow',sans-serif;
+  --radius:6px;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){ --bg:#17151B; --surface:#211E26; --ink:#F3F1F6; --muted:#A49EAD; --line:#33303A; --accent-pale:#2C2638; --e1p:#2B2638; --e2p:#1F2D35; --e3p:#3A2530; --e4p:#38331F; --e5p:#2A2440; --tag:#DAD5E0; color-scheme:dark }
+  :root:not([data-theme="light"])[data-brand="montana"]{ --bg:#151413; --surface:#1F1D1B; --ink:#F2EFEA; --muted:#A8A29E; --line:#34312D; --accent:#8A9B55; --accent-pale:#2A2E1C; --e1:#8A9B55; --e2:#B4494A; --e3:#9AA0A6; --e4:#A9B97A; --e5:#C06A6B; --e1p:#262A18; --e2p:#2E1A1A; --e3p:#25282B; --e4p:#2A2E1E; --e5p:#301E1E; --tag:#E2DED8 }
+}
+:root[data-theme="dark"]{ --bg:#17151B; --surface:#211E26; --ink:#F3F1F6; --muted:#A49EAD; --line:#33303A; --accent-pale:#2C2638; --e1p:#2B2638; --e2p:#1F2D35; --e3p:#3A2530; --e4p:#38331F; --e5p:#2A2440; --tag:#DAD5E0; color-scheme:dark }
+:root[data-theme="dark"][data-brand="montana"]{ --bg:#151413; --surface:#1F1D1B; --ink:#F2EFEA; --muted:#A8A29E; --line:#34312D; --accent:#8A9B55; --accent-pale:#2A2E1C; --e1:#8A9B55; --e2:#B4494A; --e3:#9AA0A6; --e4:#A9B97A; --e5:#C06A6B; --e1p:#262A18; --e2p:#2E1A1A; --e3p:#25282B; --e4p:#2A2E1E; --e5p:#301E1E; --tag:#E2DED8 }
+
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--font);font-size:15px;line-height:1.45;transition:background .25s}
+.wrap{max-width:1180px;margin:0 auto;padding-block:20px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,.cell-post:focus-visible,.tile:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+header.top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:18px}
+.top h1{margin:0;font-size:clamp(26px,4vw,38px);font-weight:900;letter-spacing:-.02em;text-wrap:balance;line-height:1.05}
+.top p{margin:6px 0 0;color:var(--muted);max-width:60ch}
+.brands{display:flex;gap:6px;background:var(--surface);border:1px solid var(--line);padding:5px;border-radius:999px}
+.brands button{border:0;background:transparent;padding:9px 18px;border-radius:999px;font-weight:700}
+.brands button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+
+.summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-bottom:16px}
+.sum{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;min-width:0}
+.sum h3{margin:0 0 8px;font-family:var(--font-label);font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.slot{display:flex;gap:10px;align-items:baseline;padding:3px 0}
+.slot b{min-width:92px;font-variant-numeric:tabular-nums}
+.slot span{color:var(--muted)}
+.ejes{display:flex;flex-direction:column;gap:7px}
+.eje-row{display:grid;grid-template-columns:14px 1fr auto;gap:8px;align-items:center;font-size:13.5px}
+.dot{width:12px;height:12px;border-radius:3px}
+.bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;grid-column:2/4}
+.bar i{display:block;height:100%}
+.eje-row small{color:var(--muted);font-variant-numeric:tabular-nums}
+.note{font-size:13.5px;color:var(--muted);margin:0}
+.note + .note{margin-top:6px}
+
+.toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin:20px 0 12px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;background:var(--surface)}
+.seg button{border:0;background:transparent;padding:8px 14px;font-weight:500}
+.seg button[aria-pressed="true"]{background:var(--accent-pale);color:var(--ink);font-weight:700}
+.month-title{font-size:22px;font-weight:900;margin:0;letter-spacing:-.01em}
+
+/* Calendario */
+.cal-scroll{overflow-x:auto;border-radius:var(--radius);border:1px solid var(--line);background:var(--surface)}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(118px,1fr));min-width:830px}
+.dow{padding:8px 10px;font-family:var(--font-label);font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);border-bottom:1px solid var(--line);font-weight:600}
+.dow.hot{color:var(--ink)}
+.cell{min-height:118px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:7px;display:flex;flex-direction:column;gap:6px}
+.cell:nth-child(7n){border-right:0}
+.cell.out{background:repeating-linear-gradient(135deg,transparent 0 6px,var(--line) 6px 7px);opacity:.55}
+.cell .num{font-size:13px;font-variant-numeric:tabular-nums;color:var(--muted);display:flex;justify-content:space-between;gap:6px}
+.cell .num em{font-style:normal;font-size:11px;color:var(--accent);font-weight:700;text-align:right}
+.cell-post{border:0;text-align:left;border-radius:calc(var(--radius) - 4px);padding:7px 8px;display:flex;flex-direction:column;gap:3px;background:var(--e1p);border-left:4px solid var(--e1)}
+.cell-post .fmt{font-family:var(--font-label);font-size:11px;letter-spacing:.05em;text-transform:uppercase;font-weight:600;color:var(--muted)}
+.cell-post .t{font-size:13px;font-weight:700;line-height:1.25}
+.cell-post.opt{opacity:.75;border-left-style:dashed}
+.chip{display:inline-block;font-family:var(--font-label);font-size:10.5px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;padding:2px 6px;border-radius:4px;background:var(--surface);color:var(--tag);border:1px solid var(--line);margin-right:4px}
+
+/* Feed */
+.feed-wrap{display:grid;grid-template-columns:minmax(0,420px) minmax(0,1fr);gap:24px;align-items:start}
+.phone{background:var(--surface);border:1px solid var(--line);border-radius:28px;padding:16px 10px 18px;max-width:420px;width:100%}
+.ph-head{display:flex;gap:12px;align-items:center;padding:0 8px 12px}
+.avatar{width:54px;height:54px;border-radius:50%;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;font-weight:900;font-size:20px;flex:none}
+.ph-head b{display:block}
+.ph-head small{color:var(--muted)}
+.feed{display:grid;grid-template-columns:repeat(3,1fr);gap:2px}
+.tile{border:0;padding:8px;aspect-ratio:3/4;display:flex;flex-direction:column;justify-content:space-between;text-align:left;background:var(--e1);color:#fff;position:relative;overflow:hidden;min-width:0}
+.tile .tf{font-family:var(--font-label);font-size:9.5px;letter-spacing:.06em;text-transform:uppercase;font-weight:600;opacity:.9}
+.tile .tt{font-size:12px;font-weight:900;line-height:1.15;word-break:break-word}
+.tile .td{font-size:10px;opacity:.85;font-variant-numeric:tabular-nums}
+.tile.light{color:#1A1A1A}
+.tile.opt{outline:2px dashed var(--muted);outline-offset:-4px}
+.feed-side h3{margin:0 0 6px;font-size:18px}
+.feed-side p{margin:0 0 10px;color:var(--muted);max-width:52ch}
+
+/* Detalle */
+.drawer{position:fixed;inset:0 0 0 auto;width:min(440px,100%);background:var(--surface);border-left:1px solid var(--line);padding:calc(22px + env(safe-area-inset-top,0px)) max(22px,env(safe-area-inset-right,0px)) calc(22px + env(safe-area-inset-bottom,0px)) 22px;overflow-y:auto;z-index:20;transform:translateX(100%);transition:transform .22s ease;visibility:hidden}
+.drawer.open{visibility:visible;transform:none;box-shadow:-12px 0 40px rgba(0,0,0,.18)}
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.25);z-index:19}
+.drawer .close{position:absolute;top:calc(14px + env(safe-area-inset-top,0px));right:max(14px,env(safe-area-inset-right,0px));border:1px solid var(--line);background:var(--surface);border-radius:999px;width:34px;height:34px}
+.drawer .d-date{font-family:var(--font-label);text-transform:uppercase;letter-spacing:.06em;font-size:12px;color:var(--muted);font-weight:600}
+.drawer h2{margin:6px 0 10px;font-size:24px;line-height:1.15;font-weight:900;text-wrap:balance;padding-right:40px}
+.drawer dl{display:grid;grid-template-columns:110px 1fr;gap:8px 12px;margin:16px 0 0}
+.drawer dt{color:var(--muted);font-size:13px}
+.drawer dd{margin:0;font-size:14px}
+.drawer .angle{font-size:15.5px;margin:0}
+.legend-note{margin-top:14px;font-size:13px;color:var(--muted)}
+
+@media (max-width:820px){ .feed-wrap{grid-template-columns:1fr} }
+@media (prefers-reduced-motion:reduce){ *{transition:none!important} }
+</style>
+<style>body{margin:0}</style>
+</head>
+<body>
+
+
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1 id="brandTitle">MemoKoala</h1>
+      <p id="brandSub"></p>
+    </div>
+    <div class="brands" role="group" aria-label="Marca">
+      <button id="bMemo" aria-pressed="true">MemoKoala</button>
+      <button id="bMont" aria-pressed="false">Montana</button>
+    </div>
+  </header>
+
+  <section class="summary">
+    <div class="sum"><h3>Ritmo y horario</h3><div id="slots"></div></div>
+    <div class="sum"><h3>Ejes del brandbook · plan vs meta</h3><div class="ejes" id="ejes"></div></div>
+    <div class="sum"><h3>Reglas de la grilla</h3><div id="rules"></div></div>
+  </section>
+
+  <div class="toolbar">
+    <div class="seg" role="group" aria-label="Vista">
+      <button id="vCal" aria-pressed="true">Calendario</button>
+      <button id="vFeed" aria-pressed="false">Vista del feed</button>
+    </div>
+    <h2 class="month-title" id="monthTitle"></h2>
+    <div class="seg" role="group" aria-label="Mes" id="months"></div>
+  </div>
+
+  <section id="calView"><div class="cal-scroll"><div class="cal" id="cal"></div></div>
+    <p class="legend-note">Borde punteado: publicación opcional o que depende de una fecha externa (llegada de importación, aprobación de premio). Toca cualquier publicación para ver el detalle.</p>
+  </section>
+  <section id="feedView" hidden>
+    <div class="feed-wrap">
+      <div class="phone">
+        <div class="ph-head"><div class="avatar" id="avatar">M</div><div><b id="handle"></b><small id="handleSub"></small></div></div>
+        <div class="feed" id="feed"></div>
+      </div>
+      <div class="feed-side">
+        <h3>Cómo se va a ver el perfil</h3>
+        <p>Las publicaciones del mes en el orden en que aparecen en Instagram, la más nueva arriba a la izquierda. Los colores son los ejes del brandbook, no el arte final: sirven para revisar que el feed no repita el mismo tipo de pieza tres veces seguidas.</p>
+        <div class="ejes" id="ejes2"></div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div class="scrim" id="scrim" hidden></div>
+<aside class="drawer" id="drawer" aria-hidden="true" role="dialog" aria-label="Detalle de la publicación">
+  <button class="close" id="dClose" aria-label="Cerrar">✕</button>
+  <div class="d-date" id="dDate"></div>
+  <h2 id="dTitle"></h2>
+  <p class="angle" id="dAngle"></p>
+  <dl id="dList"></dl>
+</aside>
+
+<script>
+const BRANDS={
+ memo:{name:'MemoKoala',handle:'memo.koala',sub:'Instagram de MemoKoala',
+  intro:'Grilla orgánica dic 2026 – feb 2027. Tres publicaciones por semana a la hora en que las guaguas ya duermen.',
+  slots:[['Domingo 21:00','Reel de la vida diaria, humor de reconocimiento'],['Martes 21:00','Carrusel educativo para guardar'],['Jueves 21:00','Reseña real / producto en uso, semanas alternadas']],
+  ejes:[['Vida real','Situaciones que la mamá reconoce. Conecta, no vende.',30],['Producto en contexto','El producto resolviendo algo, nunca en el vacío.',30],['Prueba social','Reseñas y fotos reales de clientes, con permiso.',20],['Info práctica','Útil para la etapa 6 meses – 3 años, sin debates de crianza.',15],['Marca y origen','"Probamos cada producto", sin cara de fundador.',5]],
+  rules:['Sin caras de fundador. Guaguas y mamás reales, manos, tomas en primera persona.','Datos solo desde la ficha de Shopify y las políticas de la tienda.','Historias: solo compartir la publicación del día y una encuesta cuando haya algo que preguntar.','Concursos: Día de la Madre, aniversario + Día del Niño, y uno en alianza. Ninguno en este periodo.']},
+ mont:{name:'Montana',handle:'montanagrills',sub:'Instagram de Montana Grills',
+  intro:'Grilla orgánica dic 2026 – feb 2027. Dos publicaciones por semana; el perfil trabaja como vitrina para quien llega desde los anuncios.',
+  slots:[['Lunes 19:00','Carrusel técnico o "también en la cocina"'],['Miércoles 19:00','Miércoles de Montana: reel o meme de asado'],['Jueves 19:00','Solo lanzamientos, sin compromiso semanal']],
+  ejes:[['Técnica y ritual','Cortes, fuego, tiempos. Lo que se guarda.',35],['Producto en acción','Demos de corte reales, forjado, caja de regalo.',20],['Filo y mantención','Cuándo afilar, ángulos, cuidado del mango.',20],['Comunidad','Reseñas 4.86★, quinchos de clientes, humor de fogón.',15],['Temporada y regalo','Navidad, Día del Padre, Fiestas Patrias.',10]],
+  rules:['El feed huele a humo, no a catálogo: brasas, madera, carne real. Fondo blanco solo en la ficha.','Dureza por línea: Origen 55 · Maestro 58 · Leyenda 60 HRC.','Sin historias fijas hasta ~1.000 seguidores: solo compartir cada publicación.','Concursos: Navidad (este periodo), Día del Padre y Fiestas Patrias.']}
+};
+// e = índice de eje (0-4). opt = depende de algo externo.
+const POSTS={
+ memo:[
+  ['2026-12-01','Carrusel',3,'Regalos que sí se usan, de 6 meses a 3 años','Para abuelos y tíos que quieren ayudar de verdad: qué sirve en cada etapa, con la HookOn, la LazyBoy y el Take&Go dentro de una lista útil, no de un catálogo.','Fotos reales de producto (carpeta HouseBrands) sobre fondo de color de marca','Navidad'],
+  ['2026-12-03','Post',2,'Reseña real: la HookOn en la casa de los abuelos','Una reseña de Judge.me tal como la escribió la clienta, con su foto si dio permiso. La marca presenta, no interpreta.','Reseña real de Judge.me + foto de cliente con permiso',''],
+  ['2026-12-06','Reel',0,'La mesa de los abuelos no tiene silla para guagua','La cena familiar de diciembre: todos sentados, la guagua en brazos. Se engancha la HookOn y la cena sigue.','Video crudo de The Link It, reeditado','Navidad'],
+  ['2026-12-08','Carrusel',3,'La bolsa para la once familiar: lo que sí hay que llevar','Checklist corto para salir con guagua a una comida larga. El Take&Go aparece como el lugar donde va todo.','Fotos reales + íconos simples','Navidad'],
+  ['2026-12-10','Reel',1,'Compras de Navidad con el Take&Go en el coche','Llaves, celular, toallitas y chupete a mano mientras se recorre el mall con el coche.','Video crudo de The Link It o grabación propia sin caras',''],
+  ['2026-12-13','Reel',0,'Envolver regalos con una guagua despierta','Humor de reconocimiento: la LazyBoy se mece al lado y por fin hay dos manos libres para el papel de regalo.','Video crudo de The Link It; IA solo para extender el fondo si hace falta','Navidad'],
+  ['2026-12-15','Carrusel',1,'Último día para que llegue antes del 24','Fechas de corte de despacho, tal como dicen las políticas de la tienda. Confirmar los días exactos antes de publicar.','Fotos reales de producto + datos de políticas','Navidad'],
+  ['2026-12-17','Post',2,'Reseña real: la LazyBoy en el día a día','Una reseña de la mecedora con contexto mínimo. Respeta la regla de edad: hasta 10 meses máximo, según el tamaño de la guagua.','Reseña real de Judge.me',''],
+  ['2026-12-20','Reel',1,'La silla va a donde tú vas: Nochebuena','La HookOn plegada en la bolsa, instalada en la mesa de otra casa en segundos.','Video crudo de The Link It','Navidad'],
+  ['2026-12-22','Carrusel',3,'Navidad con guagua: cinco cosas prácticas','Horarios, ruido, comida y siesta en una casa ajena. Información concreta, sin opinar sobre crianza.','Fotos reales + texto en pieza',''],
+  ['2026-12-23','Post',4,'Felices fiestas','Saludo corto de Navidad y fin de año, sin producto ni venta: una mesa familiar real con la guagua sentada con todos.','Foto real (carpeta HouseBrands o de cliente con permiso)','Fiestas'],
+  ['2026-12-24','Historia',4,'Saludo de Navidad','Historia simple deseando feliz Navidad. Sin publicación en el feed ese día.','Foto real + texto con brand kit','Fiestas'],
+  ['2026-12-31','Historia',4,'Saludo de Año Nuevo','Historia simple deseando feliz año. Sin publicación en el feed ese día.','Foto real + texto con brand kit','Fiestas'],
+  ['2026-12-27','Reel',0,'Lo que cabe en el auto para las vacaciones','El maletero lleno y la silla de comer que no ocupa espacio. Arranca la temporada de viajes.','Video crudo de The Link It','Verano'],
+  ['2026-12-29','Carrusel',3,'Viajar con guagua en verano: checklist','Lo que hace falta en la playa o la cabaña. La HookOn entra por sus 1,9 kg, sin exagerar.','Fotos reales; IA solo para fondos de ambiente de playa','Verano'],
+  ['2027-01-03','Reel',1,'Restaurant en la playa sin silla para guagua','El momento en que el mozo dice "no tenemos sillas". La HookOn resuelve.','Video crudo de The Link It','Verano'],
+  ['2027-01-05','Carrusel',3,'¿Desde qué edad se puede usar la HookOn?','Edad, peso y tipo de mesa, todo copiado de la ficha de Shopify. Pieza para guardar y compartir.','Fotos reales de uso','' ],
+  ['2027-01-07','Post',2,'Reseña real de la HookOn','Reseña de Judge.me con la foto de la clienta, si hay permiso.','Reseña real de Judge.me',''],
+  ['2027-01-10','Reel',0,'La siesta en la cabaña','Vacaciones reales: todo desordenado, la guagua por fin se duerme. Humor de reconocimiento.','Video crudo de The Link It','Verano'],
+  ['2027-01-12','Carrusel',1,'Mesas donde sí y donde no se engancha','Tipos de mesa compatibles e incompatibles según la ficha. Seguridad en simple.','Fotos reales de instalación',''],
+  ['2027-01-14','Reel',1,'El Take&Go en el paseo por la costanera','Producto resolviendo algo en movimiento.','Grabación propia sin caras','Verano'],
+  ['2027-01-17','Reel',0,'Lo que de verdad hay en la bolsa del coche','Humor de reconocimiento: lo que llevas versus lo que usas.','Grabación propia sin caras',''],
+  ['2027-01-19','Carrusel',3,'Comer fuera con guagua: seis trucos que funcionan','Pedir antes, sentarse cerca de la salida, llevar la silla. Concreto y accionable.','Fotos reales + texto en pieza',''],
+  ['2027-01-21','Post',2,'Reseña real','Reseña de cualquiera de los tres productos; rotar según las nuevas que entren.','Reseña real de Judge.me',''],
+  ['2027-01-24','Reel',0,'Asado en la parcela: la guagua también está en la mesa','Retoma el formato que ya funcionó ("mientras tú preparas el asado…").','Video crudo de The Link It','Verano'],
+  ['2027-01-26','Carrusel',1,'Cómo limpiar la HookOn después de la playa','Cuidado de la tela según la ficha. Útil y cierra dudas de compra.','Fotos reales',''],
+  ['2027-01-28','Post',2,'Una familia, una mesa','Foto real de cliente usando la silla en vacaciones, con permiso, y su comentario.','Foto de cliente con permiso',''],
+  ['2027-01-31','Reel',0,'La primera palta y la mesa después','Humor de reconocimiento sobre la alimentación, sin entrar en debates.','Grabación propia sin caras',''],
+  ['2027-02-02','Carrusel',4,'Lo que probamos antes de vender una silla','"Probado con el bebé de la familia", mostrado y no dicho. Sin cara de fundador.','Fotos reales de prueba de producto',''],
+  ['2027-02-04','Post',2,'Reseña real','Reseña de Judge.me.','Reseña real de Judge.me',''],
+  ['2027-02-07','Reel',1,'Vuelta de vacaciones: la mecedora en el depto','La LazyBoy en un espacio chico, mientras alguien toma café al lado.','Video crudo de The Link It',''],
+  ['2027-02-09','Carrusel',3,'Mecedora: hasta cuándo sirve','Regla unificada: recomendamos hasta 10 meses máximo; depende del tamaño de la guagua.','Fotos reales de uso',''],
+  ['2027-02-11','Post',1,'Se vienen dos colores nuevos de la HookOn','Adelanto de Navy y Dark Grey. Solo si la producción ya tiene fecha de llegada confirmada.','Fotos reales de muestras o de producción','Adelanto',1],
+  ['2027-02-14','Reel',0,'La cita es en casa','14 de febrero con guagua, sin romantizar: humor de reconocimiento.','Grabación propia sin caras',''],
+  ['2027-02-16','Carrusel',3,'Organizar las salidas de la vuelta a la rutina','Jardín, trámites, controles médicos: qué llevar siempre. El Take&Go como base.','Fotos reales',''],
+  ['2027-02-18','Post',2,'Reseña real','Reseña de Judge.me.','Reseña real de Judge.me',''],
+  ['2027-02-21','Reel',1,'La HookOn en su color nuevo','Primer uso real del color nuevo, si ya llegó; si no, otra situación de uso.','Grabación propia','Adelanto',1],
+  ['2027-02-23','Carrusel',3,'Silla que se engancha o silla alta: cuándo conviene cada una','Comparación de tipos de silla, nunca de marcas. Retoma el carrusel de la "silla koala".','Fotos reales',''],
+  ['2027-02-25','Post',1,'En uso: la mesa del restaurant','Producto en contexto, foto real.','Fotos reales (carpeta HouseBrands)',''],
+  ['2027-02-28','Reel',0,'El domingo en familia','Cierre del verano: sobremesa larga con la guagua en la mesa.','Video crudo de The Link It','']
+ ],
+ mont:[
+  ['2026-12-02','Carrusel',4,'Qué cuchillo regalarle a cada asador','Una guía por tipo de asador: el que hace costillar, el que filetea, el que también cocina. Caja de regalo y combinaciones con afilador.','Fotos reales de producto y caja (carpeta HouseBrands)','Navidad'],
+  ['2026-11-30','Reel',3,'Concurso de Navidad: un Chef y un afilador Haya','Pregunta: ¿Cuál es el corte que no puede faltar en tu asado? Comentar el corte (vetado, entraña, sobrecostilla, punta paleta…) y etiquetar al partner de parrilla; ambos siguen la cuenta. Sin tope. Del 30 nov al 16 dic, sorteo el 17, despacho el 18. Con campaña pagada en Meta (mínimo $50.000). Bases en montanagrills.cl/pages/bases-concurso-de-navidad-montana-2026.','Video crudo de The Link It + fotos reales de ambos premios','Concurso'],
+  ['2026-12-07','Carrusel',2,'¿Cada cuánto hay que afilar?','Señales de que el filo murió y cuánto dura según el uso. Educa a cualquier dueño de cuchillo y presenta los afiladores Rolling.','Fotos reales + datos técnicos como sello',''],
+  ['2026-12-09','Reel',1,'El Chef atravesando un costillar','El corte es el héroe: un solo plano, sin música épica.','Video crudo de The Link It',''],
+  ['2026-12-14','Carrusel',4,'Último día de despacho para Navidad','Fecha de corte para recibir antes del 24, según las políticas, y recordatorio de que el concurso sigue abierto hasta el 16.','Fotos reales de producto y caja','Navidad'],
+  ['2026-12-17','Post',3,'Ganadores del concurso de Navidad','Anuncio de los dos ganadores (Chef y afilador Haya) tras el sorteo grabado de las 12:00. Contacto solo desde la cuenta oficial; despacho el viernes 18.','Fotos reales de ambos premios','Concurso'],
+  ['2026-12-16','Post',3,'"Todos opinan del punto. Uno solo tiene el cuchillo."','Meme de fogón, sin cliché de macho parrillero.','Foto real de asado; IA solo para limpiar o extender la escena','' ],
+  ['2026-12-21','Carrusel',0,'Cómo trinchar la pierna o el pavo de Navidad','"También en la cocina": técnica en simple, el producto en uso sin ser protagonista.','Fotos reales; ilustración de corte con IA como apoyo','Navidad'],
+  ['2026-12-23','Reel',2,'El cuchillo que llega sin filo al asado de Navidad','Problema y solución en 15 segundos con el afilador Rolling.','Video crudo de The Link It',''],
+  ['2026-12-24','Historia',4,'Saludo de Navidad','Historia simple deseando feliz Navidad, con un asado o mesa real. Sin publicación en el feed ese día.','Foto real + texto con brand kit','Fiestas'],
+  ['2026-12-28','Carrusel',0,'Asado de Año Nuevo: el orden de la parrilla','Qué va primero y cómo se corta cada cosa. Consenso técnico, sin dogmas.','Fotos reales de asado',''],
+  ['2026-12-30','Post',3,'Propósito 2027: no cortar con el cuchillo del pan','Humor de fogón para cerrar el año.','Foto real; IA solo como apoyo de composición',''],
+  ['2026-12-31','Historia',4,'Saludo de Año Nuevo','Historia simple deseando feliz año. Sin publicación en el feed ese día.','Foto real + texto con brand kit','Fiestas'],
+  ['2027-01-04','Carrusel',4,'Se vienen tres líneas: Origen, Maestro y Leyenda','Adelanto de la importación: qué cambia entre 55, 58 y 60 HRC, traducido a lo que significa al cortar.','Fotos reales de muestras','Adelanto'],
+  ['2027-01-06','Reel',0,'Cortar la entraña contra la fibra','Demo técnica de verano, plano cerrado de manos y tabla.','Video crudo de The Link It o grabación propia','Verano'],
+  ['2027-01-11','Carrusel',2,'El mango de madera en verano','Cómo cuidarlo del sol, el agua y el lavavajillas. Calza con las exclusiones de la garantía.','Fotos reales',''],
+  ['2027-01-13','Reel',1,'Unboxing de la línea Leyenda','Caja, hoja de damasco de 67 capas y primer corte. Depende de que la carga ya esté en bodega.','Grabación propia','Lanzamiento',1],
+  ['2027-01-14','Post',1,'Lanzamiento: Maestro y Leyenda disponibles','Slot de jueves solo para lanzamiento. Ficha técnica como sello: acero, dureza, largo.','Fotos reales nuevas','Lanzamiento',1],
+  ['2027-01-18','Carrusel',0,'Qué es el damasco de 67 capas, y qué no es','Explicación honesta del acero y por qué la línea Leyenda llega a 60 HRC.','Fotos reales macro de la hoja',''],
+  ['2027-01-20','Post',3,'Meme de verano','Humor de fogón con una situación del asado de vacaciones.','Foto real; IA solo como apoyo',''],
+  ['2027-01-25','Carrusel',0,'Kiritsuke, Santoku o Chef: según cómo cocinas','"También en la cocina": cuál conviene para cada uso, sin pretensión gourmet.','Fotos reales de los tres cuchillos en uso',''],
+  ['2027-01-27','Reel',3,'Un cliente en su quincho','Reseña real o video enviado por un cliente, con permiso.','Contenido de cliente con permiso',''],
+  ['2027-02-01','Carrusel',2,'15° por lado: qué significa para tu corte','El ángulo de fábrica explicado en simple y cómo mantenerlo.','Fotos reales + datos como sello',''],
+  ['2027-02-03','Reel',1,'El Fileteador separando un costillar','Demo de corte real con la hoja de 16 cm.','Video crudo de The Link It',''],
+  ['2027-02-08','Carrusel',2,'Errores que matan el filo','Lavavajillas, tabla de vidrio, guardarlo suelto en el cajón. Educación que protege la garantía.','Fotos reales',''],
+  ['2027-02-10','Post',3,'Meme de fogón','Humor de reconocimiento del asado de fin de semana.','Foto real; IA solo como apoyo',''],
+  ['2027-02-15','Carrusel',0,'El Nakiri: las verduras del asado','"También en la cocina": choclo, pimentón y cebolla para la parrilla.','Fotos reales en uso',''],
+  ['2027-02-17','Reel',2,'El Rolling en acción','Satisfacción visual: diez pasadas y vuelve a cortar papel.','Video crudo de The Link It',''],
+  ['2027-02-22','Carrusel',3,'Lo que dicen los asadores','Reseñas reales de Judge.me, promedio 4.86★. Las escribieron ellos, no nosotros.','Reseñas reales de Judge.me',''],
+  ['2027-02-24','Reel',0,'El último asado del verano','Técnica y ritual: fuego, tiempos y el corte final.','Video crudo de The Link It','Verano']
+ ]
+};
+const MONTHS=[[2026,11,'Diciembre 2026'],[2027,0,'Enero 2027'],[2027,1,'Febrero 2027']];
+const DOW=['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'];
+const DOWL=['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
+const MES=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+let brand='memo', view='cal', mi=0;
+const $=id=>document.getElementById(id);
+const parse=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const key=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const posts=()=>POSTS[brand].map((p,i)=>({i,date:p[0],fmt:p[1],e:p[2],title:p[3],angle:p[4],mat:p[5],tag:p[6],opt:!!p[7]}));
+const hourOf=(b,d)=>{const w=d.getDay(); if(b==='memo')return '21:00'; return '19:00';};
+const hotDays={memo:[0,1,3],mont:[0,2,3]}; // índices en DOW (lun=0)
+
+function renderHeader(){
+  const B=BRANDS[brand];
+  document.documentElement.dataset.brand = brand==='mont'?'montana':'memo';
+  $('brandTitle').textContent=B.name; $('brandSub').textContent=B.intro;
+  $('bMemo').setAttribute('aria-pressed',brand==='memo'); $('bMont').setAttribute('aria-pressed',brand==='mont');
+  $('slots').innerHTML=B.slots.map(s=>`<div class="slot"><b>${s[0]}</b><span>${s[1]}</span></div>`).join('');
+  $('rules').innerHTML=B.rules.map(r=>`<p class="note">${r}</p>`).join('');
+  const P=posts().filter(p=>p.fmt!=='Historia'), tot=P.length, cnt=[0,0,0,0,0]; P.forEach(p=>cnt[p.e]++);
+  const ej=B.ejes.map((e,i)=>`<div class="eje-row"><span class="dot" style="background:var(--e${i+1})"></span><span>${e[0]}</span><small>${Math.round(cnt[i]/tot*100)}% · meta ${e[2]}%</small><div class="bar"><i style="width:${cnt[i]/tot*100}%;background:var(--e${i+1})"></i></div></div>`).join('');
+  $('ejes').innerHTML=ej;
+  $('ejes2').innerHTML=B.ejes.map((e,i)=>`<div class="eje-row"><span class="dot" style="background:var(--e${i+1})"></span><span><b>${e[0]}.</b> ${e[1]}</span><small></small></div>`).join('');
+  $('handle').textContent=B.handle; $('handleSub').textContent=B.sub; $('avatar').textContent=B.name[0];
+  $('months').innerHTML=MONTHS.map((m,i)=>`<button data-m="${i}" aria-pressed="${i===mi}">${m[2].split(' ')[0].slice(0,3)}</button>`).join('');
+  $('months').querySelectorAll('button').forEach(b=>b.onclick=()=>{mi=+b.dataset.m;render()});
+  $('monthTitle').textContent=MONTHS[mi][2];
+}
+function renderCal(){
+  const [y,m]=MONTHS[mi]; const first=new Date(y,m,1); const start=new Date(first); start.setDate(1-((first.getDay()+6)%7));
+  const last=new Date(y,m+1,0); const end=new Date(last); end.setDate(last.getDate()+(6-((last.getDay()+6)%7)));
+  const byDate={}; posts().forEach(p=>(byDate[p.date]=byDate[p.date]||[]).push(p));
+  let h=DOW.map((d,i)=>`<div class="dow ${hotDays[brand].includes(i)?'hot':''}">${d}</div>`).join('');
+  for(let d=new Date(start); d<=end; d.setDate(d.getDate()+1)){
+    const k=key(d), out=d.getMonth()!==m, list=byDate[k]||[];
+    h+=`<div class="cell ${out&&!list.length?'out':''}"><div class="num"><span>${d.getDate()}</span>${list.length?`<em>${hourOf(brand,d)}</em>`:''}</div>`+
+      list.map(p=>`<button class="cell-post ${p.opt?'opt':''}" data-i="${p.i}" style="background:var(--e${p.e+1}p);border-left-color:var(--e${p.e+1})"><span class="fmt">${p.fmt} · ${BRANDS[brand].ejes[p.e][0]}</span><span class="t">${p.title}</span>${p.tag?`<span><span class="chip">${p.tag}</span></span>`:''}</button>`).join('')+`</div>`;
+  }
+  $('cal').innerHTML=h; $('cal').querySelectorAll('.cell-post').forEach(b=>b.onclick=()=>openPost(+b.dataset.i));
+}
+function renderFeed(){
+  const [y,m]=MONTHS[mi];
+  const P=posts().filter(p=>{const d=parse(p.date);return p.fmt!=='Historia'&&d.getFullYear()===y&&d.getMonth()===m}).sort((a,b)=>b.date.localeCompare(a.date));
+  const light = brand==='memo'?[0,1,2,3]:[];
+  $('feed').innerHTML=P.map(p=>{const d=parse(p.date);return `<button class="tile ${light.includes(p.e)?'light':''} ${p.opt?'opt':''}" data-i="${p.i}" style="background:var(--e${p.e+1})"><span class="tf">${p.fmt}</span><span class="tt">${p.title}</span><span class="td">${d.getDate()} ${MES[d.getMonth()].slice(0,3)}</span></button>`}).join('');
+  $('feed').querySelectorAll('.tile').forEach(b=>b.onclick=()=>openPost(+b.dataset.i));
+}
+function openPost(i){
+  const p=posts()[i], d=parse(p.date), B=BRANDS[brand];
+  $('dDate').textContent=`${DOWL[d.getDay()]} ${d.getDate()} de ${MES[d.getMonth()]} · ${hourOf(brand,d)}`;
+  $('dTitle').textContent=p.title; $('dAngle').textContent=p.angle;
+  $('dList').innerHTML=`<dt>Formato</dt><dd>${p.fmt}</dd><dt>Eje</dt><dd><span class="dot" style="display:inline-block;vertical-align:-1px;margin-right:6px;background:var(--e${p.e+1})"></span>${B.ejes[p.e][0]}</dd><dt>Material</dt><dd>${p.mat}</dd>${p.tag?`<dt>Etiqueta</dt><dd>${p.tag}</dd>`:''}<dt>Estado</dt><dd>${p.opt?'Opcional o sujeto a una fecha externa':'Propuesta para aprobar'}</dd>`;
+  $('drawer').classList.add('open'); $('drawer').setAttribute('aria-hidden','false'); $('scrim').hidden=false; $('dClose').focus();
+}
+function closePost(){ $('drawer').classList.remove('open'); $('drawer').setAttribute('aria-hidden','true'); $('scrim').hidden=true; }
+function render(){ renderHeader(); $('calView').hidden=view!=='cal'; $('feedView').hidden=view!=='feed'; $('vCal').setAttribute('aria-pressed',view==='cal'); $('vFeed').setAttribute('aria-pressed',view==='feed'); view==='cal'?renderCal():renderFeed(); }
+$('bMemo').onclick=()=>{brand='memo';render()}; $('bMont').onclick=()=>{brand='mont';render()};
+$('vCal').onclick=()=>{view='cal';render()}; $('vFeed').onclick=()=>{view='feed';render()};
+$('dClose').onclick=closePost; $('scrim').onclick=closePost; document.addEventListener('keydown',e=>{if(e.key==='Escape')closePost()});
+try{ const s=localStorage.getItem('grilla_brand'); if(s==='mont'||s==='memo')brand=s; }catch(e){}
+const _r=render; render=function(){ try{localStorage.setItem('grilla_brand',brand)}catch(e){} _r(); };
+render();
+</script>
+
+</body>
+</html>
