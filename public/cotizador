@@ -289,7 +289,7 @@ var CATALOGO = [
   { id:'chef',      marca:'MT', nombre:'Cuchillo Chef Maestro 20 cm — Forjado',            sku:'SJ-AH209A', precioB2B:null, precioPub:32990, img:null },
   { id:'santoku',   marca:'MT', nombre:'Cuchillo Santoku Origen 17 cm — Forjado',            sku:'SJ-JL802C', precioB2B:null, precioPub:29990, img:null },
   { id:'filet',     marca:'MT', nombre:'Cuchillo Fileteador Origen 15 cm — Semiflexible',       sku:'SJ-JL801B', precioB2B:null, precioPub:23990, img:null },
-  { id:'nakiri',    marca:'MT', nombre:'Cuchillo Nakiri Maestro 17 cm — Forjado',          sku:'SJ-AH209E', precioB2B:null, precioPub:32990, img:null },
+  { id:'nakiri',    marca:'MT', nombre:'Cuchillo Nakiri Maestro 16 cm — Forjado',          sku:'SJ-AH209E', precioB2B:null, precioPub:32990, img:null },
   { id:'afilhaya',  marca:'MT', nombre:'Afilador Rolling Barrel Montana — Haya Natural',          sku:'RW-11037A', precioB2B:null, precioPub:29990, img:null },
   { id:'afilnogal', marca:'MT', nombre:'Afilador Rolling Barrel Montana — Nogal Americano',       sku:'RW-11037B', precioB2B:null, precioPub:34990, img:null },
 ];
