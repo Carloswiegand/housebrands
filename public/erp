@@ -2682,9 +2682,9 @@ function xResumen(){
   const gc=xGrupo(cur,r=>r.canal);const cMax=Math.max(1,...Object.values(gc).map(rs=>rs.reduce((s,r)=>s+r.vb,0)));
   const canalH=Object.entries(gc).map(([c,rs])=>[c,rs.reduce((s,r)=>s+r.vb,0)]).sort((a,b)=>b[1]-a[1]).map(([c,v])=>xHb(c==='ML'?'MercadoLibre':c,v,cMax,xM(v)+' · '+xP(v/(T.vb||1),0))).join('');
   const gs=xGrupo(cur,r=>r.sku),gsp=pre?xGrupo(pre,r=>r.sku):{};
-  const top=Object.entries(gs).map(([s,rs])=>({s,v:rs.reduce((a,r)=>a+r.vb,0),u:rs.reduce((a,r)=>a+r.qty,0),pv:(gsp[s]||[]).reduce((a,r)=>a+r.vb,0)})).sort((a,b)=>b.v-a.v).slice(0,6);
+  const top=Object.entries(gs).map(([s,rs])=>({s,v:rs.reduce((a,r)=>a+r.vb,0),u:rs.reduce((a,r)=>a+r.qty,0),pv:(gsp[s]||[]).reduce((a,r)=>a+r.vb,0),pu:(gsp[s]||[]).reduce((a,r)=>a+r.qty,0)})).sort((a,b)=>b.v-a.v);
   const tMax=Math.max(1,...top.map(t=>t.v));
-  const topH=top.map(t=>`<div class="xhb" style="grid-template-columns:minmax(110px,170px) minmax(0,1fr) auto auto"><span class="lbl">${escH(NOMBRES[t.s]||t.s)}</span><div class="t"><div class="f" style="width:${Math.max(2,t.v/tMax*100)}%"></div></div><span class="v">${xM(t.v)}</span>${pre?xDelta(t.v,t.pv):''}</div>`).join('');
+  const topH=top.map(t=>`<div class="xhb" style="grid-template-columns:minmax(110px,170px) minmax(0,1fr) auto auto"><span class="lbl">${escH(NOMBRES[t.s]||t.s)}</span><div class="t"><div class="f" style="width:${Math.max(2,t.v/tMax*100)}%"></div></div><span class="v">${xM(t.v)} · <b>${xN(t.u)} u.</b>${pre?` <span class="xsmall" title="unidades en el período de comparación">(antes ${xN(t.pu)})</span>`:''}</span>${pre?xDelta(t.v,t.pv):''}</div>`).join('');
   // regiones
   const gr=xGrupo(cur,r=>xReg(r));const rT=Object.entries(gr).map(([k,rs])=>[k,rs.reduce((s,r)=>s+r.vb,0)]).sort((a,b)=>b[1]-a[1]);const rMax=rT.length?rT[0][1]:1;const rTot=rT.reduce((s,x)=>s+x[1],0);
   const regH=rT.slice(0,8).map(([k,v])=>xHb(X_REG[k]||k,v,rMax,xM(v)+' · '+xP(v/(rTot||1),0))).join('')||'<div class="xempty">Sin región registrada en este período</div>';
@@ -2701,7 +2701,7 @@ function xResumen(){
   </div>
   <div class="xg xg-2">
     <section class="xp"><div class="xp-h"><h2>Cuándo compran</h2><span class="note">${ped.length} pedidos con hora · día y franja horaria</span></div>${ped.length?heat:'<div class="xempty">Sin hora registrada en este período</div>'}</section>
-    <section class="xp"><div class="xp-h"><h2>Productos que más venden</h2><span class="note">vs período anterior</span></div>${topH||'<div class="xempty">Sin ventas</div>'}</section>
+    <section class="xp"><div class="xp-h"><h2>Ventas y unidades por producto</h2><span class="note">período elegido · u. = unidades vendidas · detalle en Productos</span></div>${topH||'<div class="xempty">Sin ventas</div>'}</section>
     <section class="xp"><div class="xp-h"><h2>Canales</h2><span class="note">participación en ventas</span></div>${canalH||'<div class="xempty">Sin ventas</div>'}</section>
     <section class="xp"><div class="xp-h"><h2>Regiones</h2><span class="note">ventas con región registrada</span></div>${regH}</section>
   </div>
