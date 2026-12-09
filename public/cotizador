@@ -285,11 +285,11 @@ var CATALOGO = [
   { id:'lazboy-negra', marca:'MK', nombre:'Silla Mecedora para Bebé LazyBoy — Negra', sku:'MK-0004', precioB2B:null, precioPub:39990, img:null },
   { id:'takego',       marca:'MK', nombre:'Organizador para Coche Take&Go',            sku:'TO04-4', precioB2B:null, precioPub:14990, img:null },
   // Montana Grills
-  { id:'kiritsuke', marca:'MT', nombre:'Cuchillo Kiritsuke Montana 20 cm — Acero 4Cr13',         sku:'SJ-JL802B', precioB2B:null, precioPub:29990, img:null },
-  { id:'chef',      marca:'MT', nombre:'Cuchillo Chef Montana 21 cm — Acero 5Cr15MoV',            sku:'SJ-AH209A', precioB2B:null, precioPub:32990, img:null },
-  { id:'santoku',   marca:'MT', nombre:'Cuchillo Santoku Montana 18 cm — Acero 4Cr13',            sku:'SJ-JL802C', precioB2B:null, precioPub:29990, img:null },
-  { id:'filet',     marca:'MT', nombre:'Cuchillo Fileteador Montana 16 cm — Pulido a Mano',       sku:'SJ-JL801B', precioB2B:null, precioPub:23990, img:null },
-  { id:'nakiri',    marca:'MT', nombre:'Cuchillo Nakiri Montana 17 cm — Acero 5Cr15MoV',          sku:'SJ-AH209E', precioB2B:null, precioPub:32990, img:null },
+  { id:'kiritsuke', marca:'MT', nombre:'Cuchillo Kiritsuke Origen 20 cm — Forjado',         sku:'SJ-JL802B', precioB2B:null, precioPub:29990, img:null },
+  { id:'chef',      marca:'MT', nombre:'Cuchillo Chef Maestro 20 cm — Forjado',            sku:'SJ-AH209A', precioB2B:null, precioPub:32990, img:null },
+  { id:'santoku',   marca:'MT', nombre:'Cuchillo Santoku Origen 17 cm — Forjado',            sku:'SJ-JL802C', precioB2B:null, precioPub:29990, img:null },
+  { id:'filet',     marca:'MT', nombre:'Cuchillo Fileteador Origen 15 cm — Semiflexible',       sku:'SJ-JL801B', precioB2B:null, precioPub:23990, img:null },
+  { id:'nakiri',    marca:'MT', nombre:'Cuchillo Nakiri Maestro 17 cm — Forjado',          sku:'SJ-AH209E', precioB2B:null, precioPub:32990, img:null },
   { id:'afilhaya',  marca:'MT', nombre:'Afilador Rolling Barrel Montana — Haya Natural',          sku:'RW-11037A', precioB2B:null, precioPub:29990, img:null },
   { id:'afilnogal', marca:'MT', nombre:'Afilador Rolling Barrel Montana — Nogal Americano',       sku:'RW-11037B', precioB2B:null, precioPub:34990, img:null },
 ];
