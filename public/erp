@@ -489,6 +489,11 @@ body{background:radial-gradient(1200px 700px at 8% 0%,#e2eaff 0%,transparent 60%
 .xhelp dt{font-weight:600}.xhelp dd{margin:0;color:var(--x-mu)}
 @media (max-width:700px){.xhelp dl{grid-template-columns:1fr}.mvl-g{grid-template-columns:1fr}}
 
+.xo{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}
+.xo-r{display:flex;align-items:center;gap:12px;min-width:0}
+.xo-t{display:flex;flex-direction:column;gap:2px;font-size:13px;min-width:0}
+.xo-t span{color:var(--x-mu);font-size:12px}
+.xo-c.xo-na{width:80px;height:80px;border-radius:50%;border:8px solid var(--x-track);display:grid;place-items:center;color:var(--x-mu)}
 .mm-bar{position:relative;height:14px;border-radius:7px;background:var(--x-track);margin:10px 0 8px}
 .mm-bar i{position:absolute;left:0;top:0;bottom:0;border-radius:7px;background:var(--x-ac)}
 .mm-bar i.p{background:rgba(var(--x-acRGB),.25)}
@@ -2603,7 +2608,7 @@ function xRender(){
   const gest={gas:xGastos,inv:xInventario,imp:xImportaciones,pnl:xPnlG,conv:xConvG,sis:xSistema,scout:xScout,mkt:xMkt}[X_VISTA];
   if(gest){Promise.resolve().then(gest).then(()=>gAyuda(X_VISTA)).catch(e=>{document.getElementById('view-'+X_VISTA).innerHTML='<div class="xp xempty">No se pudo dibujar esta vista: '+escH(e.message)+'</div>';});return;}
   if(!DATA.length)return;
-  const f={res:()=>{xResumen();gMetaMes();},prod:xProductos,cli:xClientes,canal:xCanales,geo:xGeo,ventas:xVentasG}[X_VISTA];
+  const f={res:()=>{xResumen();gMetaMes();xObjetivos();},prod:xProductos,cli:xClientes,canal:xCanales,geo:xGeo,ventas:xVentasG}[X_VISTA];
   if(f){try{f();gAyuda(X_VISTA);}catch(e){document.getElementById('view-'+X_VISTA).innerHTML='<div class="xp xempty">No se pudo dibujar esta vista: '+escH(e.message)+'</div>';}}
 }
 function xEstilo(){
@@ -2657,6 +2662,62 @@ function xAlertas(){
   return out.sort((x,y)=>x.p-y.p);
 }
 
+
+// ══ OBJETIVOS (anillos) ═══════════════════════════════════════
+// Metas mensuales por marca en Preferencias, clave "objetivos": {"2026-12":{"MemoKoala":{vb,mb,ped,conv},...}}
+// Cada meta se prorratea por días al período elegido; el anillo compara lo vendido con la meta hasta hoy (ritmo).
+const OBJ_MARCAS=['MemoKoala','Montana'];
+let OBJ_EDIT=false;
+function objMes(ym){const o=gOpt('objetivos',{})||{};return o[ym]||{};}
+function objDiasMes(ym){const[y,m]=ym.split('-').map(Number);return new Date(y,m,0).getDate();}
+// meta prorrateada de un campo para [a,b] (fechas ISO), sumando marcas según el filtro
+function objMeta(campo,a,b){
+  const marcas=XF.marca?[XF.marca]:OBJ_MARCAS;let tot=0,hay=false;let f=a;
+  while(f<=b){const ym=f.slice(0,7),M=objMes(ym);const n=objDiasMes(ym);
+    marcas.forEach(mc=>{const v=M[mc]&&+M[mc][campo];if(v>0){tot+=v/n;hay=true;}});f=xAdd(f,1);}
+  return hay?tot:null;
+}
+function objAnillo(t,real,meta,fmt,sub){
+  if(!(meta>0))return`<div class="xo-r"><div class="xo-c xo-na">–</div><div class="xo-t"><b>${t}</b><span>sin meta cargada</span></div></div>`;
+  const p=real/meta,r=34,C=2*Math.PI*r,col=p>=1?'var(--x-pos)':p>=0.85?'#c98a00':'var(--x-neg)';
+  return`<div class="xo-r"><svg viewBox="0 0 80 80" width="80" height="80" role="img" aria-label="${t}: ${Math.round(p*100)}% de la meta"><circle cx="40" cy="40" r="${r}" fill="none" stroke="var(--x-track)" stroke-width="8"/><circle cx="40" cy="40" r="${r}" fill="none" stroke="${col}" stroke-width="8" stroke-linecap="round" stroke-dasharray="${(Math.min(p,1)*C).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 40 40)"/><text x="40" y="45" text-anchor="middle" font-size="16" font-weight="650" fill="var(--x-tx)">${Math.round(p*100)}%</text></svg><div class="xo-t"><b>${t}</b><span>${fmt(real)} de ${fmt(meta)}</span>${sub?`<span>${sub}</span>`:''}</div></div>`;
+}
+async function xObjetivos(){
+  const el=document.getElementById('x-obj');if(!el)return;
+  const R=xRango(),hoy=gHoy(),fin=R.b<hoy?R.b:hoy;
+  if(OBJ_EDIT){el.innerHTML=objForm(R.b.slice(0,7));return;}
+  const cur=xEn(xBase(),R.a,fin),T=xTot(cur);
+  const mV=objMeta('vb',R.a,fin),mM=objMeta('mb',R.a,fin),mP=objMeta('ped',R.a,fin);
+  const mTk=mV&&mP?mV/mP:null;
+  const full=objMeta('vb',R.a,R.b);
+  // conversión: datos mensuales de la hoja Conversion (Shopify), solo si el período cae en un mes
+  let conv='';const ym=R.a.slice(0,7);
+  if(R.b.slice(0,7)===ym){
+    try{if(!CONV_DATA.length){const r=await fetch(CSV_CONV);CONV_DATA=parseConv(await r.text());}}catch(e){}
+    const[y,m]=ym.split('-').map(Number);const can=XF.marca==='MemoKoala'?['Shopify MK']:XF.marca==='Montana'?['Shopify MT']:['Shopify MK','Shopify MT'];
+    const rs=CONV_DATA.filter(c=>c.anio===y&&c.mes===m&&can.includes(c.canal));
+    const ses=rs.reduce((s,c)=>s+c.sesiones,0),com=rs.reduce((s,c)=>s+c.compras,0);
+    const M=objMes(ym),ms=(XF.marca?[XF.marca]:OBJ_MARCAS).map(k=>M[k]&&+M[k].conv).filter(v=>v>0);
+    const mc=ms.length?ms.reduce((a,b)=>a+b,0)/ms.length:null;
+    conv=ses?objAnillo('Conversión tienda',com/ses*100,mc,v=>v.toFixed(2).replace('.',',')+'%','mes completo · '+xN(ses)+' sesiones'):objAnillo('Conversión tienda',0,null);
+  }else conv=objAnillo('Conversión tienda',0,null).replace('sin meta cargada','elige un período dentro de un mes');
+  const pct=v=>Math.round(v*100)+'%';
+  el.innerHTML=`<div class="xp-h"><h2>Objetivos</h2><span class="note">${fin<R.b?'meta prorrateada hasta hoy':'meta prorrateada al período'}${full&&fin<R.b?' · período completo '+clp(full):''} · <a href="#" onclick="OBJ_EDIT=true;xObjetivos();return false">Editar metas</a></span></div>
+  <div class="xo">${objAnillo('Ventas',T.vb,mV,clp)}${objAnillo('Margen bruto',T.mb,mM,clp)}${objAnillo('Pedidos',T.ped,mP,xN)}${objAnillo('Ticket promedio',T.tk,mTk,clp,'meta = ventas ÷ pedidos')}${conv}</div>
+  ${mV?'':'<p class="xsmall" style="margin-top:8px">Carga las metas del mes en "Editar metas" para ver los anillos.</p>'}`;
+}
+function objForm(ym){
+  const M=objMes(ym);const c=[['vb','Ventas $ (con IVA)'],['mb','Margen bruto $'],['ped','Pedidos'],['conv','Conversión tienda %']];
+  return`<div class="xp-h"><h2>Metas de ${new Date(ym+'-15T12:00:00').toLocaleDateString('es-CL',{month:'long',year:'numeric'})}</h2><span class="note">metas mensuales; se prorratean por día</span></div>
+  <div class="xtw"><table class="xt"><thead><tr><th>Marca</th>${c.map(x=>`<th class="r">${x[1]}</th>`).join('')}</tr></thead><tbody>${OBJ_MARCAS.map(mc=>`<tr><td>${mc}</td>${c.map(x=>`<td class="r"><input id="obj-${mc}-${x[0]}" type="number" min="0" step="any" value="${M[mc]&&M[mc][x[0]]!=null?M[mc][x[0]]:''}" style="width:120px;text-align:right"></td>`).join('')}</tr>`).join('')}</tbody></table></div>
+  <div style="display:flex;gap:8px;margin-top:10px"><button type="button" class="xbtn pri" onclick="objGuardar('${ym}')">Guardar metas</button><button type="button" class="xbtn" onclick="OBJ_EDIT=false;xObjetivos()">Cancelar</button></div>`;
+}
+function objGuardar(ym){
+  const o=Object.assign({},gOpt('objetivos',{})||{});const M={};
+  OBJ_MARCAS.forEach(mc=>{M[mc]={};['vb','mb','ped','conv'].forEach(k=>{const v=parseFloat(document.getElementById(`obj-${mc}-${k}`).value);if(v>0)M[mc][k]=v;});});
+  o[ym]=M;gSet('objetivos',o);OBJ_EDIT=false;xObjetivos();
+}
+
 // ── RESUMEN ──
 function xResumen(){
   const R=xRango(),base=xBase(),cur=xEn(base,R.a,R.b),pre=R.pa?xEn(base,R.pa,R.pb):null;
@@ -2690,6 +2751,7 @@ function xResumen(){
   const regH=rT.slice(0,8).map(([k,v])=>xHb(X_REG[k]||k,v,rMax,xM(v)+' · '+xP(v/(rTot||1),0))).join('')||'<div class="xempty">Sin región registrada en este período</div>';
   document.getElementById('view-res').innerHTML=`
   <section class="xp glass" id="x-meta"><div class="xsmall">Calculando la meta del mes…</div></section>
+  <section class="xp" id="x-obj"><div class="xsmall">Calculando objetivos…</div></section>
   <p class="xcmp">${R.pa?`Comparando <b>${xFmtR(R.a,R.b)}</b> (${xDias(R.a,R.b)} días) con <b>${xFmtR(R.pa,R.pb)}</b> (${R.cmpEtq.toLowerCase()}).`:`<b>${xFmtR(R.a,R.b)}</b> · sin comparación.`}</p>
   <section class="xg xg-k" aria-label="Indicadores">${kp}</section>
   <div class="xrow">
