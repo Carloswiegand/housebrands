@@ -2670,11 +2670,29 @@ const OBJ_MARCAS=['MemoKoala','Montana'];
 let OBJ_EDIT=false;
 function objMes(ym){const o=gOpt('objetivos',{})||{};return o[ym]||{};}
 function objDiasMes(ym){const[y,m]=ym.split('-').map(Number);return new Date(y,m,0).getDate();}
-// meta prorrateada de un campo para [a,b] (fechas ISO), sumando marcas según el filtro
+// Meta base del mes: sale de la meta neutra del flujo de caja (hoja Metas), repartida según el peso
+// del filtro actual (marca/canal) en las ventas de los últimos 90 días. Lo cargado en "Editar metas" la reemplaza.
+let OBJ_SH=null;
+function objShare(){
+  if(OBJ_SH&&OBJ_SH.k===XF.marca+'|'+XF.canal)return OBJ_SH;
+  const hoy=gHoy(),a=xAdd(hoy,-89),all=xEn(DATA.filter(r=>r.vb>0),a,hoy),sel=xEn(xBase(),a,hoy);
+  const tA=all.reduce((s,r)=>s+r.vb,0),T=xTot(sel);
+  OBJ_SH={k:XF.marca+'|'+XF.canal,sh:tA?T.vb/tA:0,tk:T.tk||0};return OBJ_SH;
+}
+function objBase(ym){
+  const M=objMes(ym);
+  if(!XF.canal){const marcas=XF.marca?[XF.marca]:OBJ_MARCAS;const man={};let hayM=false;
+    ['vb','mb','ped'].forEach(c=>{let t=0,h=false;marcas.forEach(mc=>{const v=M[mc]&&+M[mc][c];if(v>0){t+=v;h=true;}});if(h){man[c]=t;hayM=true;}});
+    if(hayM&&man.vb)return Object.assign({manual:true},man);}
+  const N=typeof gPlan==='function'?gPlan(ym,'Neutro'):null;if(!N||!(N.ventas>0))return null;
+  const S=objShare();const vb=N.ventas*S.sh;
+  return{vb,mb:vb*(1-(N.costo||0)/100),ped:S.tk?vb/S.tk:null,manual:false};
+}
+// meta prorrateada de un campo para [a,b] (fechas ISO)
 function objMeta(campo,a,b){
-  const marcas=XF.marca?[XF.marca]:OBJ_MARCAS;let tot=0,hay=false;let f=a;
-  while(f<=b){const ym=f.slice(0,7),M=objMes(ym);const n=objDiasMes(ym);
-    marcas.forEach(mc=>{const v=M[mc]&&+M[mc][campo];if(v>0){tot+=v/n;hay=true;}});f=xAdd(f,1);}
+  let tot=0,hay=false,f=a;const cache={};
+  while(f<=b){const ym=f.slice(0,7);if(!(ym in cache))cache[ym]=objBase(ym);const B=cache[ym];
+    if(B&&B[campo]>0){tot+=B[campo]/objDiasMes(ym);hay=true;}f=xAdd(f,1);}
   return hay?tot:null;
 }
 function objAnillo(t,real,meta,fmt,sub){
@@ -2686,6 +2704,8 @@ async function xObjetivos(){
   const el=document.getElementById('x-obj');if(!el)return;
   const R=xRango(),hoy=gHoy(),fin=R.b<hoy?R.b:hoy;
   if(OBJ_EDIT){el.innerHTML=objForm(R.b.slice(0,7));return;}
+  try{await gLoadMetas();}catch(e){}
+  OBJ_SH=null;
   const cur=xEn(xBase(),R.a,fin),T=xTot(cur);
   const mV=objMeta('vb',R.a,fin),mM=objMeta('mb',R.a,fin),mP=objMeta('ped',R.a,fin);
   const mTk=mV&&mP?mV/mP:null;
@@ -2698,13 +2718,16 @@ async function xObjetivos(){
     const rs=CONV_DATA.filter(c=>c.anio===y&&c.mes===m&&can.includes(c.canal));
     const ses=rs.reduce((s,c)=>s+c.sesiones,0),com=rs.reduce((s,c)=>s+c.compras,0);
     const M=objMes(ym),ms=(XF.marca?[XF.marca]:OBJ_MARCAS).map(k=>M[k]&&+M[k].conv).filter(v=>v>0);
-    const mc=ms.length?ms.reduce((a,b)=>a+b,0)/ms.length:null;
-    conv=ses?objAnillo('Conversión tienda',com/ses*100,mc,v=>v.toFixed(2).replace('.',',')+'%','mes completo · '+xN(ses)+' sesiones'):objAnillo('Conversión tienda',0,null);
+    let mc=ms.length?ms.reduce((a,b)=>a+b,0)/ms.length:null;
+    if(!mc){// sin meta cargada: promedio de los 3 meses anteriores (tu propio nivel)
+      let sS=0,sC=0;for(let i=1;i<=3;i++){const d=new Date(y,m-1-i,15);const pr=CONV_DATA.filter(c=>c.anio===d.getFullYear()&&c.mes===d.getMonth()+1&&can.includes(c.canal));sS+=pr.reduce((s,c)=>s+c.sesiones,0);sC+=pr.reduce((s,c)=>s+c.compras,0);}
+      mc=sS?sC/sS*100:null;}
+    conv=ses?objAnillo('Conversión tienda',com/ses*100,mc,v=>v.toFixed(2).replace('.',',')+'%','mes completo · '+xN(ses)+' sesiones'+(ms.length?'':' · meta: promedio de los 3 meses anteriores')):objAnillo('Conversión tienda',0,null);
   }else conv=objAnillo('Conversión tienda',0,null).replace('sin meta cargada','elige un período dentro de un mes');
   const pct=v=>Math.round(v*100)+'%';
-  el.innerHTML=`<div class="xp-h"><h2>Objetivos</h2><span class="note">${fin<R.b?'meta prorrateada hasta hoy':'meta prorrateada al período'}${full&&fin<R.b?' · período completo '+clp(full):''} · <a href="#" onclick="OBJ_EDIT=true;xObjetivos();return false">Editar metas</a></span></div>
+  el.innerHTML=`<div class="xp-h"><h2>Objetivos</h2><span class="note">${(()=>{const B=objBase(R.b.slice(0,7));return B?(B.manual?'metas cargadas a mano':'meta neutra del flujo de caja'+(XF.marca||XF.canal?' · '+xP(objShare().sh,0)+' según ventas de 90 días':''))+' · ':'';})()}${fin<R.b?'prorrateada hasta hoy':'prorrateada al período'}${full&&fin<R.b?' · período completo '+clp(full):''} · <a href="#" onclick="OBJ_EDIT=true;xObjetivos();return false">Editar metas</a></span></div>
   <div class="xo">${objAnillo('Ventas',T.vb,mV,clp)}${objAnillo('Margen bruto',T.mb,mM,clp)}${objAnillo('Pedidos',T.ped,mP,xN)}${objAnillo('Ticket promedio',T.tk,mTk,clp,'meta = ventas ÷ pedidos')}${conv}</div>
-  ${mV?'':'<p class="xsmall" style="margin-top:8px">Carga las metas del mes en "Editar metas" para ver los anillos.</p>'}`;
+  ${mV?'':'<p class="xsmall" style="margin-top:8px">Falta la meta neutra de este mes en el flujo de caja (hoja Metas).</p>'}`;
 }
 function objForm(ym){
   const M=objMes(ym);const c=[['vb','Ventas $ (con IVA)'],['mb','Margen bruto $'],['ped','Pedidos'],['conv','Conversión tienda %']];
