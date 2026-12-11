@@ -2713,7 +2713,7 @@ async function xObjetivos(){
   // conversión: datos mensuales de la hoja Conversion (Shopify), solo si el período cae en un mes
   let conv='';const ym=R.a.slice(0,7);
   if(R.b.slice(0,7)===ym){
-    try{if(!CONV_DATA.length){const r=await fetch(CSV_CONV);CONV_DATA=parseConv(await r.text());}}catch(e){}
+    try{if(!CONV_DATA.length){window._convP=window._convP||fetch(CSV_CONV).then(r=>r.text()).then(t=>{CONV_DATA=parseConv(t);}).finally(()=>{window._convP=null;});await window._convP;}}catch(e){}
     const[y,m]=ym.split('-').map(Number);const can=XF.marca==='MemoKoala'?['Shopify MK']:XF.marca==='Montana'?['Shopify MT']:['Shopify MK','Shopify MT'];
     const rs=CONV_DATA.filter(c=>c.anio===y&&c.mes===m&&can.includes(c.canal));
     const ses=rs.reduce((s,c)=>s+c.sesiones,0),com=rs.reduce((s,c)=>s+c.compras,0);
@@ -4006,6 +4006,10 @@ function mvDrop(e){e.preventDefault();document.getElementById('mv-drop').classLi
 // ══ METAS DEL FLUJO DE CAJA ═══════════════════════════════════
 async function gLoadMetas(force){
   if(G.metas&&!force)return G.metas;
+  if(G._metasP&&!force)return G._metasP;
+  G._metasP=gLoadMetas_();try{return await G._metasP;}finally{G._metasP=null;}
+}
+async function gLoadMetas_(){
   try{const f=await gCsv('/erp/api/metas');G.metas={};
     f.slice(1).forEach(c=>{if(!/^\d{4}-\d{2}$/.test(c[0]))return;const n=i=>pn(c[i]);(G.metas[c[0]]=G.metas[c[0]]||{})[c[1]]={ventas:n(2),costo:parseFloat(c[3])||0,log:parseFloat(c[4])||0,pub:n(5),ag:n(6),ct:n(7),sh:n(8),tpl:n(9),sueldo:n(10),cuota:n(11),bod:n(12),env:n(13),gml:n(14)};});
   }catch(e){G.metas={};}
@@ -4020,7 +4024,7 @@ async function gMetaMes(){
   const el=document.getElementById('x-meta');if(!el)return;
   try{
     await gLoadMetas();
-    if(!PNL.rows.length){const r=await fetch(CSV_PNL);PNL=parsePnL(await r.text());pnlLoaded=true;}
+    if(!PNL.rows.length){window._pnlP=window._pnlP||fetch(CSV_PNL).then(r=>r.text()).then(t=>{PNL=parsePnL(t);pnlLoaded=true;}).finally(()=>{window._pnlP=null;});await window._pnlP;}
     const hoy=new Date(),mes=xIso(hoy).slice(0,7),ini=mes+'-01',dias=new Date(hoy.getFullYear(),hoy.getMonth()+1,0).getDate(),dia=hoy.getDate();
     const mtd=DATA.filter(r=>r.vb>0&&r.fecha>=ini&&r.fecha<=gHoy()).reduce((s,r)=>s+r.vb,0),proy=mtd/dia*dias;
     const N=gPlan(mes,'Neutro'),O=gPlan(mes,'Optimista'),P=gPlan(mes,'Pesimista');
