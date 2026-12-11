@@ -1128,9 +1128,12 @@ async function fetchTC(){
   document.getElementById('tc-act').textContent='act. '+new Date().toLocaleTimeString('es-CL',{hour:'2-digit',minute:'2-digit'});
 }
 
+let X_VTRY=0;
 async function loadVentas(){
   try{
-    const r=await fetch(CSV_V);
+    const ac=new AbortController();const to=setTimeout(()=>ac.abort(),30000);
+    let r;try{r=await fetch(CSV_V,{signal:ac.signal});}finally{clearTimeout(to);}
+    if(!r.ok)throw new Error('HTTP '+r.status);
     DATA=parseVentas(await r.text());
     const years=[...new Set(DATA.map(r=>r.anio))].sort();
     const sel=document.getElementById('f-anio');
@@ -1142,6 +1145,8 @@ async function loadVentas(){
     render();
     xRender();
   }catch(e){
+    if(!DATA.length&&X_VTRY++<2){setTimeout(loadVentas,1500);return;}
+    const xv=document.getElementById('view-res');if(xv)xv.innerHTML='<div class="xp xempty">No se pudieron cargar las ventas (el servidor tardó demasiado). <button type="button" class="xbtn" onclick="X_VTRY=0;loadVentas()">Reintentar</button></div>';
     document.getElementById('v-loading').innerHTML='<p style="color:var(--neg);font-family:var(--mono);font-size:11px">Error cargando datos.<br><button onclick="loadVentas()" style="margin-top:12px;padding:7px 16px;background:var(--night);border:none;color:#fff;border-radius:4px;cursor:pointer;font-family:var(--mono);font-size:10px">Reintentar</button></p>';
   }
 }
@@ -2607,7 +2612,7 @@ function xRender(){
   xHeader();
   const gest={gas:xGastos,inv:xInventario,imp:xImportaciones,pnl:xPnlG,conv:xConvG,sis:xSistema,scout:xScout,mkt:xMkt}[X_VISTA];
   if(gest){Promise.resolve().then(gest).then(()=>gAyuda(X_VISTA)).catch(e=>{document.getElementById('view-'+X_VISTA).innerHTML='<div class="xp xempty">No se pudo dibujar esta vista: '+escH(e.message)+'</div>';});return;}
-  if(!DATA.length)return;
+  if(!DATA.length){const v=document.getElementById('view-'+X_VISTA);if(v&&!v.innerHTML.trim())v.innerHTML='<div class="xp xempty">Cargando ventas…</div>';return;}
   const f={res:()=>{xResumen();gMetaMes();xObjetivos();},prod:xProductos,cli:xClientes,canal:xCanales,geo:xGeo,ventas:xVentasG}[X_VISTA];
   if(f){try{f();gAyuda(X_VISTA);}catch(e){document.getElementById('view-'+X_VISTA).innerHTML='<div class="xp xempty">No se pudo dibujar esta vista: '+escH(e.message)+'</div>';}}
 }
