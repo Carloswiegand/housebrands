@@ -4089,18 +4089,21 @@ function gGastoMensualHtml(){
   const ult=L.slice(-7),cer=L.filter(x=>!x.actual&&x.logOk).slice(-3);
   const prom=k=>cer.length?cer.reduce((s,x)=>s+x[k],0)/cer.length:0;
   const fijosP=prom('fijos'),vpctP=cer.length?cer.reduce((s,x)=>s+x.costo+x.log,0)/cer.reduce((s,x)=>s+x.venta,0):0,beP=vpctP<1?fijosP/(1-vpctP):0;
-  const hoyIso=xIso(new Date()).slice(0,7),N=gPlan(hoyIso,'Neutro')||{},extra=(N.sueldo||0)+(N.cuota||0),beC=vpctP<1?(fijosP+extra)/(1-vpctP):0;
+  // Sueldo y cuota: los del régimen del flujo (último mes del escenario neutro), no los del mes en curso que aún no los incluye.
+  const ks=Object.keys(G.metas||{}).filter(k=>(G.metas[k]||{}).Neutro).sort(),N=ks.length?G.metas[ks[ks.length-1]].Neutro:{};
+  const desde=ks.find(k=>{const x=G.metas[k].Neutro;return x.sueldo===N.sueldo&&x.cuota===N.cuota;});
+  const extra=(N.sueldo||0)+(N.cuota||0),beC=vpctP<1?(fijosP+extra)/(1-vpctP):0;
   const act=L.find(x=>x.actual);
-  const fila=x=>`<tr${x.actual?' style="opacity:.75"':''}><td>${escH(x.mes)}${x.actual?' <span class="sk">en curso</span>':!x.logOk?' <span class="sk">sin ABEE</span>':''}</td><td class="r">${clp(x.venta)}</td><td class="r">${clp(x.costo)}</td><td class="r">${clp(x.log)}</td><td class="r">${clp(x.mkt)}</td><td class="r">${clp(x.otros)}</td><td class="r"><b>${clp(x.total)}</b></td><td class="r"><span class="xd ${x.res<0?'dn':'up'}">${x.res<0?'':'+'}${clp(x.res)}</span></td><td class="r">${x.actual?'–':clp(x.be)}</td></tr>`;
+  const fila=x=>`<tr${x.actual?' style="opacity:.75"':''}><td>${escH(x.mes)}${x.actual?' <span class="sk">en curso</span>':!x.logOk?' <span class="sk">sin ABEE</span>':''}</td><td class="r">${clp(x.venta)}</td><td class="r">${clp(x.costo)}</td><td class="r">${clp(x.log)}</td><td class="r">${clp(x.mkt)}</td><td class="r">${clp(x.otros)}</td><td class="r"><b>${clp(x.total)}</b></td><td class="r"><span class="xd ${x.res<0?'dn':'up'}">${x.res<0?'−':'+'}${clp(Math.abs(x.res))}</span></td><td class="r">${x.actual?'–':clp(x.be)}</td></tr>`;
   return`<section class="xp" id="g-mensual"><div class="xp-h"><h2>Cuánto se gasta al mes y cuánto hay que vender</h2><span class="note">costo de productos + gastos · sin sueldo</span></div>
     <div class="xg xg-k" style="margin-bottom:14px">
       ${gK('Gasto del mes en curso',act?clp(act.total):'–',act?'de '+clp(act.venta)+' vendidos · los fijos y las facturas ABEE se suman al cierre':'sin ventas este mes')}
       ${gK('Gasto mensual promedio',clp(prom('total')),cer.length?'últimos '+cer.length+' meses cerrados ('+cer.map(x=>x.mes).join(', ')+')':'sin meses cerrados')}
       ${gK('Venta para no perder',beP?clp(beP)+' / mes':'–',beP?'fijos '+clp(fijosP)+' ÷ '+xP(1-vpctP,0)+' que deja cada venta':'')}
-      ${gK('Con sueldo y cuota',beC&&extra?clp(beC)+' / mes':'–',extra?'suma '+clp(extra)+' del flujo ('+[N.sueldo?'sueldo '+clp(N.sueldo):'',N.cuota?'cuota '+clp(N.cuota):''].filter(Boolean).join(' + ')+')':'carga sueldo y cuota en el flujo de caja')}
+      ${gK('Con sueldo y cuota',beC&&extra?clp(beC)+' / mes':'–',extra?'suma '+[N.sueldo?'sueldo '+clp(N.sueldo):'',N.cuota?'cuota '+clp(N.cuota):''].filter(Boolean).join(' + ')+' (flujo de caja desde '+escH(desde||'')+')':'carga sueldo y cuota en el flujo de caja')}
     </div>
     <div class="xtw"><table class="xt" style="min-width:860px"><thead><tr><th>Mes</th><th class="r">Venta</th><th class="r">Costo productos</th><th class="r">Logística y comisiones</th><th class="r">Marketing</th><th class="r">Tecnología y admin.</th><th class="r">Total</th><th class="r">Resultado</th><th class="r">Para no perder</th></tr></thead><tbody>${ult.map(fila).join('')}</tbody></table></div>
-    <p class="xsmall" style="margin-top:10px;line-height:1.5">Variables (suben con la venta): costo de productos, ABEE, envíos, comisiones de Mercado Pago y ML, y el 2% de Shopify. Fijos (se pagan vendas o no): agencia, Meta, Google y ML Ads, Shopify, software y BP Consulting. <b>Para no perder</b> = fijos ÷ lo que deja cada venta después de los variables. El promedio usa solo meses cerrados con la factura ABEE cargada. Sueldo y cuota salen del flujo de caja, escenario neutro.</p></section>`;
+    <p class="xsmall" style="margin-top:10px;line-height:1.5">Variables (suben con la venta): costo de productos, ABEE, envíos, comisiones de Mercado Pago y ML, y el 2% de Shopify. Fijos (se pagan vendas o no): agencia, Meta, Google y ML Ads, Shopify, software y BP Consulting. <b>Para no perder</b> = fijos ÷ lo que deja cada venta después de los variables. El promedio usa solo meses cerrados con la factura ABEE cargada. Sueldo y cuota salen del flujo de caja (escenario neutro, cuando ya se pagan completos).</p></section>`;
 }
 // ══ MÓDULO GASTOS ═════════════════════════════════════════════
 const G_CONC=[['Meta Ads','Meta Ads (Facebook e Instagram)','pub'],['Google Ads','Google Ads','pub'],['ML Ads','MercadoLibre Ads','pub'],['ABEE Fulfillment','ABEE · fulfillment','tpl'],['ABEE Envíos','ABEE · envíos','tpl'],['The Link It','The Link It · agencia','ag'],['Remuneraciones','Remuneraciones','sueldo'],['Otros Admin','Otros gastos de administración','ct']];
