@@ -4071,6 +4071,7 @@ function gMensual(){
   const {meses,rows}=PNL;if(!meses.length)return[];
   const fr=t=>rows.find(r=>r.concepto.toUpperCase().includes(t.toUpperCase()));
   const v=(r,i)=>r?(+r.mv[i]||0):0;
+  const abee=rows.filter(r=>/^ABEE/i.test(r.concepto));
   const vb=fr('VENTA BRUTA TOTAL'),mb=fr('MARGEN BRUTO TOTAL'),lg=fr('TOTAL LOG'),mk=fr('TOTAL MARKETING'),te=fr('TOTAL TECH'),ad=fr('TOTAL ADMIN'),rem=fr('Remuneraciones');
   const txn=rows.filter(r=>/txn/i.test(r.concepto));
   const MC=['ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO','SEP','OCT','NOV','DIC'],h=new Date(gHoy()+'T12:00:00'),cur=MC[h.getMonth()]+'-'+String(h.getFullYear()).slice(2);
@@ -4080,7 +4081,7 @@ function gMensual(){
     const fijos=Math.abs(v(mk,i))+Math.abs(v(te,i))-tx+Math.abs(v(ad,i))-Math.abs(v(rem,i));
     const variable=costo+log+tx,total=variable+fijos,vpct=variable/venta;
     return{mes:m,i,actual:String(m).toUpperCase()===cur,venta,costo,log:log+tx,mkt:Math.abs(v(mk,i)),otros:fijos-Math.abs(v(mk,i)),fijos,total,res:venta-total,vpct,
-      logOk:venta?log/venta>=0.03:false,be:vpct<1?fijos/(1-vpct):0};
+      logOk:abee.reduce((s,r)=>s+Math.abs(v(r,i)),0)>0,be:vpct<1?fijos/(1-vpct):0};
   }).filter(Boolean);
 }
 function gGastoMensualHtml(){
