@@ -4060,6 +4060,47 @@ async function gMetaMes(){
   }catch(e){el.innerHTML='<div class="xsmall">No se pudo calcular la meta: '+escH(e.message)+'</div>';}
 }
 
+// ══ GASTO MENSUAL Y PUNTO DE EQUILIBRIO (sin sueldo) ══════════
+async function gPnlAsegurar(){
+  if(PNL.rows.length)return;
+  try{window._pnlP=window._pnlP||fetch(CSV_PNL).then(r=>r.text()).then(t=>{PNL=parsePnL(t);pnlLoaded=true;}).finally(()=>{window._pnlP=null;});await window._pnlP;}catch(e){}
+}
+// Costo de productos + gastos de cada mes, sin remuneraciones. Variables = costo de productos, logística y comisiones, 2% de Shopify.
+// Fijos = marketing (agencia y anuncios), tecnología sin el 2% y administración sin sueldos.
+function gMensual(){
+  const {meses,rows}=PNL;if(!meses.length)return[];
+  const fr=t=>rows.find(r=>r.concepto.toUpperCase().includes(t.toUpperCase()));
+  const v=(r,i)=>r?(+r.mv[i]||0):0;
+  const vb=fr('VENTA BRUTA TOTAL'),mb=fr('MARGEN BRUTO TOTAL'),lg=fr('TOTAL LOG'),mk=fr('TOTAL MARKETING'),te=fr('TOTAL TECH'),ad=fr('TOTAL ADMIN'),rem=fr('Remuneraciones');
+  const txn=rows.filter(r=>/txn/i.test(r.concepto));
+  const MC=['ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO','SEP','OCT','NOV','DIC'],h=new Date(gHoy()+'T12:00:00'),cur=MC[h.getMonth()]+'-'+String(h.getFullYear()).slice(2);
+  return meses.map((m,i)=>{
+    const venta=v(vb,i);if(!(venta>0))return null;
+    const costo=venta-v(mb,i),log=Math.abs(v(lg,i)),tx=txn.reduce((s,r)=>s+v(r,i),0);
+    const fijos=Math.abs(v(mk,i))+Math.abs(v(te,i))-tx+Math.abs(v(ad,i))-Math.abs(v(rem,i));
+    const variable=costo+log+tx,total=variable+fijos,vpct=variable/venta;
+    return{mes:m,i,actual:String(m).toUpperCase()===cur,venta,costo,log:log+tx,mkt:Math.abs(v(mk,i)),otros:fijos-Math.abs(v(mk,i)),fijos,total,res:venta-total,vpct,
+      logOk:venta?log/venta>=0.03:false,be:vpct<1?fijos/(1-vpct):0};
+  }).filter(Boolean);
+}
+function gGastoMensualHtml(){
+  const L=gMensual();if(!L.length)return'';
+  const ult=L.slice(-7),cer=L.filter(x=>!x.actual&&x.logOk).slice(-3);
+  const prom=k=>cer.length?cer.reduce((s,x)=>s+x[k],0)/cer.length:0;
+  const fijosP=prom('fijos'),vpctP=cer.length?cer.reduce((s,x)=>s+x.costo+x.log,0)/cer.reduce((s,x)=>s+x.venta,0):0,beP=vpctP<1?fijosP/(1-vpctP):0;
+  const hoyIso=xIso(new Date()).slice(0,7),N=gPlan(hoyIso,'Neutro')||{},extra=(N.sueldo||0)+(N.cuota||0),beC=vpctP<1?(fijosP+extra)/(1-vpctP):0;
+  const act=L.find(x=>x.actual);
+  const fila=x=>`<tr${x.actual?' style="opacity:.75"':''}><td>${escH(x.mes)}${x.actual?' <span class="sk">en curso</span>':!x.logOk?' <span class="sk">sin ABEE</span>':''}</td><td class="r">${clp(x.venta)}</td><td class="r">${clp(x.costo)}</td><td class="r">${clp(x.log)}</td><td class="r">${clp(x.mkt)}</td><td class="r">${clp(x.otros)}</td><td class="r"><b>${clp(x.total)}</b></td><td class="r"><span class="xd ${x.res<0?'dn':'up'}">${x.res<0?'':'+'}${clp(x.res)}</span></td><td class="r">${x.actual?'–':clp(x.be)}</td></tr>`;
+  return`<section class="xp" id="g-mensual"><div class="xp-h"><h2>Cuánto se gasta al mes y cuánto hay que vender</h2><span class="note">costo de productos + gastos · sin sueldo</span></div>
+    <div class="xg xg-k" style="margin-bottom:14px">
+      ${gK('Gasto del mes en curso',act?clp(act.total):'–',act?'de '+clp(act.venta)+' vendidos · los fijos y las facturas ABEE se suman al cierre':'sin ventas este mes')}
+      ${gK('Gasto mensual promedio',clp(prom('total')),cer.length?'últimos '+cer.length+' meses cerrados ('+cer.map(x=>x.mes).join(', ')+')':'sin meses cerrados')}
+      ${gK('Venta para no perder',beP?clp(beP)+' / mes':'–',beP?'fijos '+clp(fijosP)+' ÷ '+xP(1-vpctP,0)+' que deja cada venta':'')}
+      ${gK('Con sueldo y cuota',beC&&extra?clp(beC)+' / mes':'–',extra?'suma '+clp(extra)+' del flujo ('+[N.sueldo?'sueldo '+clp(N.sueldo):'',N.cuota?'cuota '+clp(N.cuota):''].filter(Boolean).join(' + ')+')':'carga sueldo y cuota en el flujo de caja')}
+    </div>
+    <div class="xtw"><table class="xt" style="min-width:860px"><thead><tr><th>Mes</th><th class="r">Venta</th><th class="r">Costo productos</th><th class="r">Logística y comisiones</th><th class="r">Marketing</th><th class="r">Tecnología y admin.</th><th class="r">Total</th><th class="r">Resultado</th><th class="r">Para no perder</th></tr></thead><tbody>${ult.map(fila).join('')}</tbody></table></div>
+    <p class="xsmall" style="margin-top:10px;line-height:1.5">Variables (suben con la venta): costo de productos, ABEE, envíos, comisiones de Mercado Pago y ML, y el 2% de Shopify. Fijos (se pagan vendas o no): agencia, Meta, Google y ML Ads, Shopify, software y BP Consulting. <b>Para no perder</b> = fijos ÷ lo que deja cada venta después de los variables. El promedio usa solo meses cerrados con la factura ABEE cargada. Sueldo y cuota salen del flujo de caja, escenario neutro.</p></section>`;
+}
 // ══ MÓDULO GASTOS ═════════════════════════════════════════════
 const G_CONC=[['Meta Ads','Meta Ads (Facebook e Instagram)','pub'],['Google Ads','Google Ads','pub'],['ML Ads','MercadoLibre Ads','pub'],['ABEE Fulfillment','ABEE · fulfillment','tpl'],['ABEE Envíos','ABEE · envíos','tpl'],['The Link It','The Link It · agencia','ag'],['Remuneraciones','Remuneraciones','sueldo'],['Otros Admin','Otros gastos de administración','ct']];
 const G_ESPERADOS=['Meta Ads','Google Ads','ML Ads','ABEE Fulfillment','ABEE Envíos'];
@@ -4071,7 +4112,7 @@ async function gLoadGdet(force){
 function gMesSel(){const hoy=new Date();if(!G.gMes){const d=new Date(hoy.getFullYear(),hoy.getMonth()-1,1);G.gMes=d.getFullYear()+'-'+(d.getMonth()+1);}return G.gMes;}
 async function xGastos(){
   const el=document.getElementById('view-gas');
-  if(!G.gdet||!G.gastos||!G.metas){el.innerHTML='<div class="xp xempty">Cargando gastos…</div>';await Promise.all([gLoadGdet(),gLoadGastos(),gLoadMetas()]);}
+  if(!G.gdet||!G.gastos||!G.metas||!PNL.rows.length){el.innerHTML='<div class="xp xempty">Cargando gastos…</div>';await Promise.all([gLoadGdet(),gLoadGastos(),gLoadMetas(),gPnlAsegurar()]);}
   const hoy=new Date(),k=gMesSel(),[a,m]=k.split('-').map(Number),mesN=MES_N[m-1],mesIso=a+'-'+String(m).padStart(2,'0');
   const meses=[];for(let i=5;i>=0;i--){const d=new Date(hoy.getFullYear(),hoy.getMonth()-i,1);meses.push(d.getFullYear()+'-'+(d.getMonth()+1));}
   const lbl=x=>{const[y,mm]=x.split('-');return MES_N[mm-1].slice(0,3)+' '+y.slice(2);};
@@ -4093,6 +4134,7 @@ async function xGastos(){
     ${gK('Falta cargar',faltan.length?faltan.length+' concepto'+(faltan.length!==1?'s':''):'Nada',faltan.length?faltan.join(', '):'Mes completo',faltan.length?'#b37400':'var(--x-pos)')}
     ${gK('Publicidad del mes',clp(sum(['Meta Ads','Google Ads','ML Ads'])),N?'plan del flujo: '+clp(N.pub+(N.gml||0))+(N.gml?' (Meta '+clp(N.pub)+' + Google/ML '+clp(N.gml)+')':' (solo Meta)'):'sin plan')}
   </section>
+  ${gGastoMensualHtml()}
   <div class="xrow">
     <section class="xp" style="flex:1 1 440px" id="g-nuevo"><div class="xp-h"><h2>Agregar documento</h2><span class="note">factura, boleta o comprobante</span></div>
       <label class="mv-drop" tabindex="0" ondragover="event.preventDefault();this.classList.add('on')" ondragleave="this.classList.remove('on')" ondrop="event.preventDefault();this.classList.remove('on');gLeerXML(event.dataTransfer.files[0])">
