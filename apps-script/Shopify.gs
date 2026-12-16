@@ -272,11 +272,11 @@ function _completarOrigen_(hojaV, pedidos) {
   return filas;
 }
 
-// Ejecutar a mano UNA vez después de instalar: corrige el origen de las ventas Shopify de los
-// últimos `dias` (por defecto 120) que quedaron como "Directo" sin serlo. La sincronización
-// automática solo revisa los últimos SHOPIFY_DIAS_SYNC días.
+// Ejecutar a mano: corrige el origen de las ventas Shopify de los últimos `dias` (sin argumento,
+// desde el 1-jul-2026, todo el segundo semestre) que quedaron como "Directo" sin serlo.
+// La sincronización automática solo revisa los últimos SHOPIFY_DIAS_SYNC días.
 function corregirOrigenShopify(dias) {
-  dias = Number(dias) || 120;
+  dias = Number(dias) || Math.ceil((Date.now() - new Date('2026-07-01T00:00:00-04:00').getTime()) / 864e5) + 1;
   const hojaV = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(H_VENTAS);
   const res = SHOPIFY_TIENDAS.map(t => {
     const token = _shopifyToken_(t);
