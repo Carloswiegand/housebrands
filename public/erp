@@ -2940,71 +2940,58 @@ async function xEficiencia(){
   const el=document.getElementById('x-efic');if(!el)return;
   try{
     await Promise.all([gLoadGastos(),gLoadGdet(),gPnlAsegurar()]);
-    const usd=(typeof X_USD!=='undefined'&&X_USD)||950;
-    const hoy=new Date(),meses=[];for(let i=5;i>=0;i--){const d=new Date(hoy.getFullYear(),hoy.getMonth()-i,1);meses.push(d.getFullYear()+'-'+(d.getMonth()+1));}
-    const iso=k=>{const[a,m]=k.split('-');return a+'-'+String(m).padStart(2,'0');};
-    const MC=['ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO','SEP','OCT','NOV','DIC'],pl=k=>{const[a,m]=k.split('-');return MC[m-1]+'-'+a.slice(2);};
-    const GM={};gMensual().forEach(x=>GM[x.mes]=x);
-    // primera compra de cada cliente (todos los canales)
-    const prim={};DATA.forEach(r=>{if(!r.cli||!(r.vb>0))return;if(!prim[r.cli]||r.fecha<prim[r.cli])prim[r.cli]=r.fecha;});
-    const nuevosMes={};Object.values(prim).forEach(f=>{const k=f.slice(0,7);nuevosMes[k]=(nuevosMes[k]||0)+1;});
-    const filas=meses.map(k=>{
-      const m=iso(k),g=(G.gastos||{})[k]||{},n=v=>v===''||v===undefined?null:+v;
-      const meta=n(g['Meta Ads']),goo=n(g['Google Ads']),ml=n(g['ML Ads']);
-      const rows=DATA.filter(r=>r.fecha.slice(0,7)===m&&r.vb>0);
-      const venta=rows.reduce((s,r)=>s+r.vb,0),ventaML=rows.filter(r=>r.canal==='ML').reduce((s,r)=>s+r.vb,0);
-      const psAll=xPedidos(rows.filter(r=>r.canal==='Shopify'));const ps=psAll.filter(p=>xOrigen(p)==='Meta · anuncios');const pg=psAll.filter(p=>xOrigen(p)==='Google Ads');
-      const porMarca={};ps.forEach(p=>{const b=porMarca[p.marca]=porMarca[p.marca]||{n:0,vb:0};b.n++;b.vb+=p.vb;});
-      const metaMarca={};(G.gdet||[]).filter(d=>d.conc==='Meta Ads'&&d.anio===+k.split('-')[0]&&MES_N.indexOf(String(d.mes).toLowerCase())===+k.split('-')[1]-1).forEach(d=>{const b=/memokoala/i.test(d.prov)?'MemoKoala':/montana/i.test(d.prov)?'Montana':null;if(b)metaMarca[b]=(metaMarca[b]||0)+d.neto;});
-      const ads=(meta||0)+(goo||0)+(ml||0),gm=GM[pl(k)];
-      return{k,m,actual:k===meses[meses.length-1],venta,ventaML,meta,goo,ml,ads,hay:meta!==null,metaV:ps.reduce((s,p)=>s+p.vb,0),metaN:ps.length,gooV:pg.reduce((s,p)=>s+p.vb,0),gooN:pg.length,porMarca,metaMarca,
-        nuevos:nuevosMes[m]||0,contrib:gm&&gm.venta?1-gm.vpct:null};
-    });
-    const cer=filas.filter(f=>!f.actual&&f.hay&&f.contrib!==null);const ult3=cer.slice(-3);
-    const contrib=ult3.length?ult3.reduce((s,f)=>s+f.contrib*f.venta,0)/ult3.reduce((s,f)=>s+f.venta,0):0.49;
-    const eq=contrib>0?1/contrib:0;
-    const sum=(a,k)=>a.reduce((s,f)=>s+(f[k]||0),0);
-    const T={venta:sum(ult3,'venta'),ads:sum(ult3,'ads'),meta:sum(ult3,'meta'),metaV:sum(ult3,'metaV'),metaN:sum(ult3,'metaN'),ml:sum(ult3,'ml'),ventaML:sum(ult3,'ventaML'),goo:sum(ult3,'goo'),gooV:sum(ult3,'gooV'),gooN:sum(ult3,'gooN'),nuevos:sum(ult3,'nuevos')};
-    const mer=T.ads?T.venta/T.ads:0,roasMeta=T.meta?T.metaV/T.meta:0,tacos=T.ventaML?T.ml/T.ventaML:0;
-    // Meta por marca (meses con gasto separado por cuenta)
-    const marca=b=>{const fs=ult3.filter(f=>f.metaMarca[b]!==undefined);const g=fs.reduce((s,f)=>s+f.metaMarca[b],0),v=fs.reduce((s,f)=>s+((f.porMarca[b]||{}).vb||0),0),nn=fs.reduce((s,f)=>s+((f.porMarca[b]||{}).n||0),0);return{g,v,n:nn,roas:g?v/g:0,cpa:nn?g/nn:0,meses:fs.length};};
-    const MK=marca('MemoKoala'),MT=marca('Montana');
-    const sem=(v,bueno,malo)=>v>=bueno?'var(--x-pos)':v>=malo?'#b37400':'var(--x-neg)';
-    const per=ult3.length?ult3.map(f=>pl(f.k)).join(', '):'sin meses cerrados';
-    const kpis=`<div class="xg xg-k" style="margin-bottom:14px">
-      ${gK('MER (venta total ÷ publicidad)',mer?mer.toFixed(1).replace('.',',')+'x':'–','equilibrio '+eq.toFixed(1).replace('.',',')+'x · industria hogar ~3,1x<br>'+xVsInd(mer,X_BENCH.mer[2],true),mer?sem(mer,X_BENCH.mer[0],eq):'')}
-      ${gK('ROAS Meta (último clic Shopify)',roasMeta?roasMeta.toFixed(1).replace('.',',')+'x':'–',xM(T.metaV)+' de '+xM(T.meta)+' · industria ~2,3x<br>'+xVsInd(roasMeta,2.29,true),roasMeta?sem(roasMeta,X_BENCH.metaRoas.Montana[0],eq):'')}
-      ${gK('Costo por cliente nuevo (CAC)',T.nuevos?xM(T.ads/T.nuevos):'–',T.nuevos+' clientes nuevos · toda la publicidad<br>'+xVsInd(T.nuevos?T.ads/T.nuevos:0,((X_BENCH.metaCpa.MemoKoala+X_BENCH.metaCpa.Montana)/2)*usd,false))}
-      ${gK('ML Ads sobre venta ML (TACOS)',tacos?xP(tacos,1):'–','gasto ML Ads ÷ venta ML · ACOS bueno bajo 18%<br>'+xVsInd(tacos,X_BENCH.mlAcos[2],false),tacos?(tacos<=X_BENCH.mlAcos[2]?'var(--x-pos)':tacos<=X_BENCH.mlAcos[1]?'#b37400':'var(--x-neg)'):'')}
-    </div>`;
-    const ver=(roas)=>!roas?'<span class="xph">sin datos</span>':roas>=Math.max(eq,2.3)?'<span class="xd up">rinde</span>':roas>=eq?'<span class="xd" style="color:#b37400">apenas cubre</span>':'<span class="xd dn">no cubre su costo</span>';
-    const cTab=`<div class="xtw"><table class="xt" style="min-width:820px"><thead><tr><th>Canal</th><th class="r">Gasto (${ult3.length} meses)</th><th class="r">Ventas atribuidas</th><th class="r">ROAS</th><th class="r">Costo por pedido</th><th class="r">Referencia industria</th><th>Frente a la industria</th><th>Veredicto</th></tr></thead><tbody>
-      <tr><td><b>Meta · MemoKoala</b><div class="sk">${MK.meses} mes(es) con gasto por cuenta</div></td><td class="r">${xM(MK.g)}</td><td class="r">${xM(MK.v)} · ${MK.n} ped.</td><td class="r">${MK.roas?MK.roas.toFixed(1).replace('.',',')+'x':'–'}</td><td class="r">${MK.cpa?xM(MK.cpa):'–'}</td><td class="r">ROAS 2,28x · CPA ${xM(X_BENCH.metaCpa.MemoKoala*usd)}</td><td>ROAS ${xVsInd(MK.roas,2.28,true)}<br>CPA ${xVsInd(MK.cpa,X_BENCH.metaCpa.MemoKoala*usd,false)}</td><td>${ver(MK.roas)}</td></tr>
-      <tr><td><b>Meta · Montana</b><div class="sk">${MT.meses} mes(es) con gasto por cuenta</div></td><td class="r">${xM(MT.g)}</td><td class="r">${xM(MT.v)} · ${MT.n} ped.</td><td class="r">${MT.roas?MT.roas.toFixed(1).replace('.',',')+'x':'–'}</td><td class="r">${MT.cpa?xM(MT.cpa):'–'}</td><td class="r">ROAS 2,30x · CPA ${xM(X_BENCH.metaCpa.Montana*usd)}</td><td>ROAS ${xVsInd(MT.roas,2.30,true)}<br>CPA ${xVsInd(MT.cpa,X_BENCH.metaCpa.Montana*usd,false)}</td><td>${ver(MT.roas)}</td></tr>
-      ${T.gooN?`<tr><td><b>Google Ads</b><div class="sk">pedidos con etiqueta google / cpc</div></td><td class="r">${xM(T.goo)}</td><td class="r">${xM(T.gooV)} · ${T.gooN} ped.</td><td class="r">${(T.gooV/T.goo).toFixed(1).replace('.',',')}x</td><td class="r">${xM(T.goo/T.gooN)}</td><td class="r">–</td><td><span class="xph">sin referencia confiable</span></td><td>${ver(T.gooV/T.goo)}</td></tr>`
-      :`<tr><td><b>Google Ads</b><div class="sk">sus visitas llegan sin etiqueta y se mezclan con Google orgánico</div></td><td class="r">${xM(T.goo)}</td><td class="r" colspan="3"><span class="xph">falta el sufijo de URL con UTM en Google Ads; mientras, revisar el panel de Google</span></td><td class="r">–</td><td>–</td><td><span class="xph">sin medir</span></td></tr>`}
-      <tr><td><b>MercadoLibre Ads</b><div class="sk">TACOS = gasto ÷ toda la venta ML</div></td><td class="r">${xM(T.ml)}</td><td class="r">${xM(T.ventaML)} venta ML total</td><td class="r">${tacos?(1/tacos).toFixed(1).replace('.',',')+'x':'–'}</td><td class="r">–</td><td class="r">ACOS 12–25% (ROAS 4–8x)</td><td>${xVsInd(tacos,X_BENCH.mlAcos[2],false)}</td><td>${!tacos?'<span class="xph">sin datos</span>':tacos<=0.18?'<span class="xd up">rinde</span>':tacos<=0.25?'<span class="xd" style="color:#b37400">en el rango</span>':'<span class="xd dn">caro</span>'}</td></tr>
-    </tbody></table></div>`;
-    const mTab=`<div class="xtw" style="margin-top:14px"><table class="xt" style="min-width:860px"><thead><tr><th>Mes</th><th class="r">Venta total</th><th class="r">Publicidad</th><th class="r">MER</th><th class="r">Meta gastado</th><th class="r">Ventas Meta (último clic)</th><th class="r">ROAS Meta</th><th class="r">Clientes nuevos</th><th class="r">CAC</th><th class="r">TACOS ML</th></tr></thead><tbody>${filas.map(f=>`<tr${f.actual?' style="opacity:.7"':''}><td>${pl(f.k)}${f.actual?' <span class="sk">en curso</span>':''}</td><td class="r">${xM(f.venta)}</td><td class="r">${f.hay?xM(f.ads):'<span class="xph">sin cargar</span>'}</td><td class="r">${f.ads?(f.venta/f.ads).toFixed(1).replace('.',',')+'x':'–'}</td><td class="r">${f.meta!==null?xM(f.meta):'–'}</td><td class="r">${xM(f.metaV)} · ${f.metaN}</td><td class="r">${f.meta?(f.metaV/f.meta).toFixed(1).replace('.',',')+'x':'–'}</td><td class="r">${f.nuevos}</td><td class="r">${f.ads&&f.nuevos?xM(f.ads/f.nuevos):'–'}</td><td class="r">${f.ml&&f.ventaML?xP(f.ml/f.ventaML,0):'–'}</td></tr>`).join('')}</tbody></table></div>`;
-    // Tarjetas: una por canal, con el veredicto primero.
-    const fx=v=>v?v.toFixed(1).replace('.',',')+'x':'–';
-    const est=(roas,ref)=>!roas?['s','Sin medir','var(--x-tx2,#8a93b0)']:roas>=Math.max(eq,ref||0)?['ok','Rinde','var(--x-pos)']:roas>=eq?['mid','Apenas cubre','#b37400']:['bad','No cubre su costo','var(--x-neg)'];
-    const card=(nom,g,v,roas,ref,extra)=>{const[,lbl,col]=est(roas,ref);return`<article class="xp glass" style="border-top:4px solid ${col}">
-      <div class="xk-l">${nom}</div><div class="xk-v" style="color:${col}">${lbl}</div>
-      <div style="font-size:15px;margin:4px 0 6px">${roas?`<b>$1 → $${roas.toFixed(1).replace('.',',')}</b>`:'<b>–</b>'}<span class="xsmall"> · gastaste ${xM(g)}${v?', volvieron '+xM(v):''}</span></div>
-      <div class="xsmall">${ref&&roas?xVsInd(roas,ref,true):extra||''}</div></article>`;};
-    const gooTxt=T.gooN?'':'<span class="xph">se mide desde el 16-dic (etiqueta en Google Ads)</span>';
-    const cards=`<div class="xg xg-k">${card('Meta · Montana',MT.g,MT.v,MT.roas,2.30)}${card('Meta · MemoKoala',MK.g,MK.v,MK.roas,2.28)}${card('Google Ads · MemoKoala',T.goo,T.gooV,T.gooN?T.gooV/T.goo:0,0,gooTxt)}${card('MercadoLibre Ads',T.ml,T.ventaML,tacos?1/tacos:0,1/X_BENCH.mlAcos[2],'')}</div>`;
-    // Titular: lo que hay que hacer, en una frase.
-    const malos=[['Meta · MemoKoala',MK.roas],['Meta · Montana',MT.roas]].filter(x=>x[1]&&x[1]<eq).map(x=>x[0]);
-    const buenos=[['Meta · Montana',MT.roas],['Meta · MemoKoala',MK.roas]].filter(x=>x[1]>=Math.max(eq,2.3)).map(x=>x[0]);
-    const tit=`${buenos.length?'<b style="color:var(--x-pos)">'+buenos.join(' y ')+'</b> devuelve'+(buenos.length>1?'n':'')+' más de lo que cuesta. ':''}${malos.length?'<b style="color:var(--x-neg)">'+malos.join(' y ')+'</b> no alcanza a pagarse: revisar o recortar. ':''}En total, cada $1 de publicidad trae <b>$${mer.toFixed(1).replace('.',',')}</b> de venta (${xVsInd(mer,X_BENCH.mer[2],true)}).`;
-    el.innerHTML=`<div class="xp-h"><h2>¿Rinde la plata de cada canal?</h2><span class="note">${escH(per)} · ventas medidas por Shopify</span></div>
-      <p style="font-size:15px;line-height:1.55;margin:0 0 14px">${tit}</p>
-      ${cards}
-      <p class="xsmall" style="margin-top:10px">Para no perder, cada $1 tiene que traer al menos <b>$${eq.toFixed(1).replace('.',',')}</b> (lo que queda de cada venta después del producto, la logística y las comisiones). Costo por cliente nuevo: <b>${T.nuevos?xM(T.ads/T.nuevos):'–'}</b>.</p>
-      <details style="margin-top:10px"><summary class="xsmall" style="cursor:pointer">Mes a mes</summary>${mTab}</details>
-      <details style="margin-top:6px"><summary class="xsmall" style="cursor:pointer">De dónde salen las cifras</summary><p class="xsmall" style="line-height:1.55;margin-top:6px">Ventas: el canal que trajo el último clic según Shopify, la misma regla para todos. Los paneles de Meta y Google se asignan más ventas porque cuentan cualquier compra hecha hasta 7 días después de un clic o de ver el anuncio, aunque la persona vuelva por otro camino. Referencias de la industria: ${escH(X_BENCH.fuente)}; ${escH(X_BENCH.merFuente)}; ${escH(X_BENCH.mlFuente)}. Son medianas de EE.UU. y Argentina: orden de magnitud, la vara que manda es el equilibrio.</p></details>`;
+    const R=xRango(),base=xBase();
+    // El gasto se carga por mes: el período se recorta al último mes con Meta cargado y cada mes aporta la parte de sus días que cae en el período.
+    const gm=k=>(G.gastos||{})[k]||{},num=v=>v===''||v===undefined||v===null?null:+v;
+    const mesK=d=>{const x=new Date(d+'T12:00:00');return x.getFullYear()+'-'+(x.getMonth()+1);};
+    let fin=R.b;{let d=new Date(R.b+'T12:00:00');for(let i=0;i<14;i++){const k=d.getFullYear()+'-'+(d.getMonth()+1);if(num(gm(k)['Meta Ads'])!==null){const ult=xIso(new Date(d.getFullYear(),d.getMonth()+1,0));fin=ult<R.b?ult:R.b;break;}d=new Date(d.getFullYear(),d.getMonth(),0);}}
+    if(fin<R.a){el.innerHTML=`<div class="xp-h"><h2>¿Rinde la plata de cada canal?</h2></div><div class="xempty">Los gastos de publicidad de este período todavía no están cargados en Gastos.</div>`;return;}
+    const cortado=fin<R.b;
+    // prorrateo por mes
+    const meses={};for(let d=R.a;d<=fin;d=xAdd(d,1)){const k=mesK(d);meses[k]=(meses[k]||0)+1;}
+    const dm=k=>{const[y,m]=k.split('-').map(Number);return new Date(y,m,0).getDate();};
+    const MESN=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+    let gMeta=0,gGoo=0,gML=0;const gMarca={MemoKoala:0,Montana:0};let sinSplit=0;
+    Object.entries(meses).forEach(([k,dias])=>{const f=dias/dm(k),g=gm(k),[y,m]=k.split('-').map(Number);
+      const meta=num(g['Meta Ads'])||0;gMeta+=meta*f;gGoo+=(num(g['Google Ads'])||0)*f;gML+=(num(g['ML Ads'])||0)*f;
+      const docs=(G.gdet||[]).filter(d=>d.conc==='Meta Ads'&&+d.anio===y&&String(d.mes).toLowerCase()===MESN[m-1]);
+      const mk=docs.filter(d=>/memokoala/i.test(d.prov)).reduce((s,d)=>s+d.neto,0),mt=docs.filter(d=>/montana/i.test(d.prov)).reduce((s,d)=>s+d.neto,0);
+      if(mk+mt>0){gMarca.MemoKoala+=mk*f;gMarca.Montana+=mt*f;}else{sinSplit+=meta*f;}});
+    const rows=base.filter(r=>r.fecha>=R.a&&r.fecha<=fin&&r.vb>0);
+    const ps=xPedidos(rows.filter(r=>r.canal==='Shopify'));
+    const venta=rows.reduce((s,r)=>s+r.vb,0),ventaML=rows.filter(r=>r.canal==='ML').reduce((s,r)=>s+r.vb,0);
+    const esAd=p=>xOrigen(p)==='Meta · anuncios',esIG=p=>/^(Instagram|Facebook) orgánico/.test(xOrigen(p));
+    const sumV=l=>l.reduce((s,p)=>s+p.vb,0);
+    // si un mes no tiene gasto separado por cuenta, se reparte según la venta de anuncios de cada marca
+    if(sinSplit>0){const a1=sumV(ps.filter(p=>esAd(p)&&p.marca==='MemoKoala')),a2=sumV(ps.filter(p=>esAd(p)&&p.marca==='Montana')),t=a1+a2||1;gMarca.MemoKoala+=sinSplit*a1/t;gMarca.Montana+=sinSplit*a2/t;}
+    const marcas=[...new Set(base.map(r=>r.marca))];
+    // equilibrio: lo que deja cada venta (meses del período en el P&L)
+    const MC=['ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO','SEP','OCT','NOV','DIC'];const GM={};gMensual().forEach(x=>GM[x.mes]=x);
+    let cv=0,vv=0;Object.keys(meses).forEach(k=>{const[y,m]=k.split('-');const x=GM[MC[m-1]+'-'+y.slice(2)];if(x&&x.venta&&x.logOk){cv+=(1-x.vpct)*x.venta;vv+=x.venta;}});
+    const contrib=vv?cv/vv:0.49,eq=1/contrib;
+    const fx=v=>v.toFixed(1).replace('.',',');
+    // Meta por marca: piso = último clic en un anuncio; techo = además todo lo que llegó desde Instagram o Facebook
+    const metaM=b=>{const l=ps.filter(p=>p.marca===b);const ad=sumV(l.filter(esAd)),ig=sumV(l.filter(esIG));const g=gMarca[b]||0;return{g,ad,ig,piso:g?ad/g:0,techo:g?(ad+ig)/g:0};};
+    const gooV=sumV(ps.filter(p=>xOrigen(p)==='Google Ads')),gooN=ps.filter(p=>xOrigen(p)==='Google Ads').length;
+    const tacos=ventaML&&gML?gML/ventaML:0,ads=gMeta+gGoo+gML,mer=ads?venta/ads:0;
+    const ver=(lo,hi,ref)=>!hi?['Sin medir','']:lo>=Math.max(eq,ref)?['Rinde','up']:hi<eq?['No cubre su costo','dn']:['Apenas cubre','md'];
+    const chip=(t,c)=>c==='md'?`<span class="xd" style="color:#8a5a00;background:#fdf1d6">${t}</span>`:c?`<span class="xd ${c}">${t}</span>`:`<span class="xph">${t}</span>`;
+    const tarjeta=(nom,g,lo,hi,ref,pie)=>{const[t,c]=ver(lo,hi,ref);const val=!hi?'–':Math.abs(hi-lo)<0.05?'$'+fx(lo):'$'+fx(lo)+' – '+fx(hi);
+      return`<article class="xp glass"><div class="xk-l">${nom}</div><div class="xk-v">${val}</div><div class="xk-f">${chip(t,c)}${hi&&ref?xVsInd(hi,ref,true):''}<span>${pie}</span></div></article>`;};
+    const cards=[];
+    marcas.filter(b=>b==='Montana'||b==='MemoKoala').sort().reverse().forEach(b=>{const x=metaM(b);if(!x.g)return;
+      cards.push(tarjeta('Meta · '+b+' <span style="font-weight:400">por cada $1</span>',x.g,x.piso,x.techo,b==='Montana'?2.30:2.28,`gasto ${xM(x.g)}`));});
+    if(gGoo&&marcas.includes('MemoKoala'))cards.push(tarjeta('Google Ads · MemoKoala <span style="font-weight:400">por cada $1</span>',gGoo,gooN?gooV/gGoo:0,gooN?gooV/gGoo:0,0,gooN?`gasto ${xM(gGoo)}`:'se mide desde el 16-dic'));
+    if(gML&&ventaML)cards.push(tarjeta('MercadoLibre Ads <span style="font-weight:400">por cada $1</span>',gML,1/tacos,1/tacos,1/X_BENCH.mlAcos[2],`gasto ${xM(gML)} · ${xP(tacos,0)} de la venta ML`));
+    // titular
+    const est=marcas.filter(b=>b==='Montana'||b==='MemoKoala').map(b=>[b,metaM(b)]).filter(([,x])=>x.g);
+    const bien=est.filter(([,x])=>x.piso>=eq).map(([b])=>'Meta · '+b),mal=est.filter(([,x])=>x.techo<eq).map(([b])=>'Meta · '+b);
+    const tit=`${bien.length?`<b style="color:var(--x-pos)">${bien.join(' y ')}</b> ${bien.length>1?'se pagan':'se paga'} sola${bien.length>1?'s':''}. `:''}${mal.length?`<b style="color:var(--x-neg)">${mal.join(' y ')}</b> no alcanza${mal.length>1?'n':''} a pagarse ni contando todo Instagram. `:''}Para no perder, cada $1 tiene que volver como <b>$${fx(eq)}</b>.`;
+    el.innerHTML=`<div class="xp-h"><h2>¿Rinde la plata de cada canal?</h2><span class="note">${xFmt(R.a)} – ${xFmt(fin)}${cortado?' · después aún sin gastos cargados':''}</span></div>
+      <p style="margin:0 0 12px;line-height:1.5">${tit}</p>
+      <div class="xg xg-k">${cards.join('')}</div>
+      <div class="xk-f" style="margin-top:10px"><span>Toda la publicidad: $1 → <b>$${fx(mer)}</b> de venta</span>${xVsInd(mer,X_BENCH.mer[2],true)}<span>· costo por cliente nuevo ${(()=>{const pr={};DATA.forEach(r=>{if(r.cli&&r.vb>0&&(!pr[r.cli]||r.fecha<pr[r.cli]))pr[r.cli]=r.fecha;});const n=Object.values(pr).filter(f=>f>=R.a&&f<=fin).length;return n?'<b>'+xM(ads/n)+'</b>':'–';})()}</span></div>
+      <details style="margin-top:8px"><summary class="xsmall" style="cursor:pointer">Cómo se calcula</summary><p class="xsmall" style="line-height:1.55;margin-top:6px">Meta muestra un rango: el número menor cuenta solo las compras que llegaron con clic en un anuncio; el mayor suma además todo lo que llegó desde Instagram o Facebook (perfil, historias, link de la bio), porque esas visitas también las empuja la pauta. El veredicto es "Rinde" si incluso el menor supera el equilibrio y "No cubre su costo" si ni el mayor lo alcanza. Gasto neto de Gastos, prorrateado por días. Referencias: ${escH(X_BENCH.fuente)}; ${escH(X_BENCH.merFuente)}; ${escH(X_BENCH.mlFuente)}.</p></details>`;
   }catch(e){el.innerHTML='<div class="xp-h"><h2>¿Rinde la plata de cada canal?</h2></div><div class="xempty">No se pudo calcular: '+escH(e.message)+'</div>';}
 }
 function xCanales(){
