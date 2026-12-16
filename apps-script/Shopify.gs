@@ -294,9 +294,9 @@ function corregirOrigenShopify(dias) {
 // Ejecutar a mano: completa Fuente y Campaña de las ventas Shopify antiguas (cargadas por CSV,
 // sin origen) con la atribución de último clic de los informes de Shopify (ShopifyQL, permiso
 // read_reports). La API de pedidos solo entrega los últimos 60 días; los informes, todo el historial.
-// Solo llena filas con Fuente vacía; no toca nada más. Sin argumento: desde el 1-jul-2026.
+// Solo llena filas con Fuente vacía; no toca nada más. Sin argumento: desde el 1-ene-2026.
 function completarOrigenHistorico(desde) {
-  desde = desde || '2026-07-01';
+  desde = desde || '2026-01-01';
   const hasta = Utilities.formatDate(new Date(), 'America/Santiago', 'yyyy-MM-dd');
   const origen = {};
   SHOPIFY_TIENDAS.forEach(t => {
@@ -389,10 +389,10 @@ function _shopifyQL_(t, token, q) {
   return { cols: cols, rows: res.tableData.rows || [] };
 }
 
-// Ejecutar a mano para el historial (sin argumento: desde el 1-jul-2026). La sincronización horaria
+// Ejecutar a mano para el historial (sin argumento: desde el 1-ene-2026). La sincronización horaria
 // lo corre sola para los últimos 60 días. Reescribe la columna AI solo en los pedidos que Shopify informa.
 function completarRecorrido(desde) {
-  desde = desde || '2026-07-01';
+  desde = desde || '2026-01-01';
   const hasta = Utilities.formatDate(new Date(), 'America/Santiago', 'yyyy-MM-dd');
   const rec = {};
   SHOPIFY_TIENDAS.forEach(t => {
