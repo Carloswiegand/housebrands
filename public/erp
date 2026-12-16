@@ -2478,7 +2478,8 @@ function xFuente(f,canal){
   if(s.includes('facebook')||s.includes('meta'))return 'Facebook';
   if(s.includes('google'))return 'Google';
   if(s==='direct'||s==='directo')return 'Directo';
-  if(s.includes('unknown'))return 'Desconocido';
+  if(s.includes('unknown')||s==='sin identificar')return 'Desconocido';
+  if(s==='pendiente')return 'Pendiente (Shopify aún no atribuye)';
   if(s.includes('bing')||s.includes('yahoo'))return 'Otros buscadores';
   if(s.includes('mercadolibre'))return 'MercadoLibre';
   return 'Otros sitios';

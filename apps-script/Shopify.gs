@@ -95,6 +95,7 @@ function _syncTienda_(t) {
       }
     });
     const nAnul = _anularFilas_(hojaV, k => anulados.has(k), 'Cancelado/reembolsado en Shopify ' + t.nombre);
+    const nAtr = _refrescarAtribucion_(hojaV, pedidos);
     const claves = _claves(hojaV);
 
     const rows = [];
@@ -158,7 +159,7 @@ function _syncTienda_(t) {
       hojaV.getRange(ul + 1, 1, rows.length, rows[0].length).setValues(rows);
       _formato(hojaV, ul + 1, rows.length);
     }
-    return { tienda: t.nombre, msg: rows.length + ' líneas nuevas, ' + dup + ' ya existían, ' + omit + ' pedidos omitidos, ' + nAnul + ' líneas anuladas' };
+    return { tienda: t.nombre, msg: rows.length + ' líneas nuevas, ' + dup + ' ya existían, ' + omit + ' pedidos omitidos, ' + nAnul + ' líneas anuladas, ' + nAtr + ' atribuciones corregidas' };
   } catch (e) {
     return { tienda: t.nombre, msg: 'ERROR ' + e.message };
   }
@@ -194,7 +195,7 @@ function _shopifyPedidos_(t, token, dias) {
     'pageInfo{hasNextPage endCursor} nodes{name createdAt processedAt cancelledAt test displayFinancialStatus discountCode ' +
     'totalShippingPriceSet{shopMoney{amount}} currentShippingPriceSet{shopMoney{amount}} billingAddress{city province countryCodeV2} shippingAddress{city province provinceCode countryCodeV2} ' +
     'email sourceName paymentGatewayNames shippingLine{title} ' +
-    'customerJourneySummary{customerOrderIndex firstVisit{source utmParameters{source medium campaign}} lastVisit{source utmParameters{source medium campaign}}} ' +
+    'customerJourneySummary{ready customerOrderIndex firstVisit{source utmParameters{source medium campaign}} lastVisit{source utmParameters{source medium campaign}}} ' +
     'lineItems(first:50){nodes{sku name vendor quantity originalUnitPriceSet{shopMoney{amount}} totalDiscountSet{shopMoney{amount}}}}}}}';
   const out = [];
   let cursor = null;
@@ -220,9 +221,8 @@ function _shopifyPedidos_(t, token, dias) {
 // Columnas de análisis: Hora, Cliente, Fuente, Campaña, N° compra cliente, Medio de pago, Despacho, Región código.
 function _shopifyExtra_(o, fecha) {
   const cj = o.customerJourneySummary || {};
-  const visita = cj.firstVisit || cj.lastVisit || {};
   const utm = ((cj.lastVisit || {}).utmParameters) || ((cj.firstVisit || {}).utmParameters) || {};
-  const fuente = visita.source || (o.sourceName === 'web' ? 'Directo' : String(o.sourceName || ''));
+  const fuente = _fuenteShopify_(o);
   return [
     Utilities.formatDate(fecha, 'America/Santiago', 'HH:mm'),
     _clienteId_('SH-', o.email),
@@ -233,6 +233,66 @@ function _shopifyExtra_(o, fecha) {
     String((o.shippingLine || {}).title || ''),
     _regionCod_((o.shippingAddress || {}).provinceCode),
   ];
+}
+
+// Fuente de la primera visita. Shopify arma el recorrido del cliente (customerJourneySummary)
+// minutos u horas después del pedido: mientras no está listo (ready=false o null) NO es "Directo",
+// es "Pendiente", y la sincronización lo vuelve a consultar hasta que Shopify lo entregue.
+// Antes se grababa "Directo" en la primera corrida y quedaba así para siempre (dic-2026: ~90% de los
+// pedidos Shopify aparecían como Directo aunque Shopify los atribuía a Instagram).
+function _fuenteShopify_(o) {
+  const cj = o.customerJourneySummary;
+  const visita = (cj && (cj.firstVisit || cj.lastVisit)) || {};
+  if (visita.source) return String(visita.source);
+  if (o.sourceName && o.sourceName !== 'web') return String(o.sourceName);
+  if (!cj || cj.ready === false) {
+    const horas = (Date.now() - new Date(o.createdAt).getTime()) / 36e5;
+    return horas < 72 ? 'Pendiente' : 'Directo';   // si a los 3 días Shopify no lo armó, queda Directo
+  }
+  return (cj.firstVisit || cj.lastVisit) ? 'Sin identificar' : 'Directo';
+}
+
+// Vuelve a consultar la atribución (Fuente y Campaña) de pedidos ya registrados que quedaron
+// como Pendiente, Directo o vacíos, y la corrige si Shopify ya la tiene. Solo toca las columnas
+// Fuente (29) y Campaña (30) de Libro_Ventas. Devuelve cuántas líneas cambió.
+function _refrescarAtribucion_(hojaV, pedidos) {
+  const n = hojaV.getLastRow() - 1;
+  if (n < 1 || hojaV.getLastColumn() < 30) return 0;
+  const datos = hojaV.getRange(2, 6, n, 25).getValues();   // F (Canal) … AD (Campaña)
+  const filas = {};   // N° orden → índices de fila con atribución por revisar
+  datos.forEach((r, i) => {
+    if (r[0] !== 'Shopify') return;
+    const f = String(r[23] || '');
+    if (f === '' || f === 'Directo' || f === 'Pendiente') (filas[String(r[1])] = filas[String(r[1])] || []).push(i);
+  });
+  let cambios = 0;
+  pedidos.forEach(o => {
+    const idx = filas[o.name];
+    if (!idx) return;
+    const ex = _shopifyExtra_(o, new Date(o.processedAt || o.createdAt));
+    idx.forEach(i => {
+      if (datos[i][23] !== ex[2] || String(datos[i][24] || '') !== ex[3]) {
+        datos[i][23] = ex[2]; datos[i][24] = ex[3]; cambios++;
+      }
+    });
+  });
+  if (cambios) hojaV.getRange(2, 29, n, 2).setValues(datos.map(r => [r[23], r[24]]));
+  return cambios;
+}
+
+// Ejecutar a mano UNA vez: corrige la atribución de los pedidos Shopify de los últimos `dias`
+// (por defecto 120) que quedaron como Directo/Pendiente. La sincronización horaria solo revisa 45 días.
+function corregirAtribucionShopify(dias) {
+  dias = Number(dias) || 120;
+  const hojaV = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(H_VENTAS);
+  let total = 0;
+  SHOPIFY_TIENDAS.forEach(t => {
+    const token = _shopifyToken_(t);
+    if (token) total += _refrescarAtribucion_(hojaV, _shopifyPedidos_(t, token, dias));
+  });
+  const msg = 'Atribución Shopify corregida en ' + total + ' líneas (últimos ' + dias + ' días)';
+  console.log(msg);
+  return msg;
 }
 
 function _envioCobrado_(o) {
