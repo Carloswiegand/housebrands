@@ -287,6 +287,69 @@ function corregirOrigenShopify(dias) {
   return msg;
 }
 
+// Ejecutar a mano: completa Fuente y Campaña de las ventas Shopify antiguas (cargadas por CSV,
+// sin origen) con la atribución de último clic de los informes de Shopify (ShopifyQL, permiso
+// read_reports). La API de pedidos solo entrega los últimos 60 días; los informes, todo el historial.
+// Solo llena filas con Fuente vacía; no toca nada más. Sin argumento: desde el 1-jul-2026.
+function completarOrigenHistorico(desde) {
+  desde = desde || '2026-07-01';
+  const hasta = Utilities.formatDate(new Date(), 'America/Santiago', 'yyyy-MM-dd');
+  const origen = {};
+  SHOPIFY_TIENDAS.forEach(t => {
+    const token = _shopifyToken_(t);
+    if (!token) return;
+    const q = 'FROM sales SHOW orders GROUP BY order_name, referrer_url, utm_source, utm_medium, utm_campaign ' +
+      'WITH LAST_CLICK_ATTRIBUTION SINCE ' + desde + ' UNTIL ' + hasta + ' LIMIT 5000';
+    const body = { query: 'query($q:String!){shopifyqlQuery(query:$q){tableData{columns{name} rows} parseErrors}}', variables: { q: q } };
+    const r = UrlFetchApp.fetch('https://' + t.shop + '.myshopify.com/admin/api/' + SHOPIFY_API_VERSION + '/graphql.json', {
+      method: 'post', contentType: 'application/json', headers: { 'X-Shopify-Access-Token': token },
+      payload: JSON.stringify(body), muteHttpExceptions: true,
+    });
+    if (r.getResponseCode() !== 200) throw new Error(t.nombre + ' ShopifyQL HTTP ' + r.getResponseCode() + ': ' + r.getContentText().slice(0, 160));
+    const j = JSON.parse(r.getContentText());
+    if (j.errors) throw new Error(t.nombre + ': ' + JSON.stringify(j.errors).slice(0, 200));
+    const res = j.data && j.data.shopifyqlQuery;
+    if (!res) throw new Error(t.nombre + ': sin respuesta de ShopifyQL');
+    if (res.parseErrors && res.parseErrors.length) throw new Error(t.nombre + ' ShopifyQL: ' + JSON.stringify(res.parseErrors).slice(0, 200));
+    const cols = (res.tableData.columns || []).map(c => c.name);
+    (res.tableData.rows || []).forEach(f => {
+      const v = n => { const i = cols.indexOf(n); const x = Array.isArray(f) ? f[i] : f[n]; return (x === null || x === undefined || x === 'Ninguno') ? '' : String(x).trim(); };
+      if (!(Number(v('orders')) > 0) || !v('order_name')) return;   // la fila con el pedido acreditado (último clic)
+      origen[v('order_name')] = _origenInforme_(v('referrer_url'), v('utm_source'), v('utm_medium'), v('utm_campaign'));
+    });
+  });
+  const hojaV = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(H_VENTAS);
+  const n = hojaV.getLastRow() - 1;
+  const datos = hojaV.getRange(2, 6, n, 25).getValues();   // F (Canal) … AD (Campaña)
+  let filas = 0;
+  datos.forEach(r => {
+    const o = origen[String(r[1])];
+    if (r[0] !== 'Shopify' || !o || String(r[23] || '') !== '') return;
+    r[23] = o[0]; r[24] = o[1]; filas++;
+  });
+  if (filas) hojaV.getRange(2, 29, n, 2).setValues(datos.map(r => [r[23], r[24]]));
+  const msg = 'Origen histórico Shopify: ' + filas + ' líneas completadas (' + Object.keys(origen).length + ' pedidos en los informes desde ' + desde + ')';
+  console.log(msg);
+  return msg;
+}
+
+// [Fuente, Campaña] con los mismos nombres que usa la sincronización (Instagram, Facebook, Google, Directo…).
+function _origenInforme_(ref, src, med, camp) {
+  const host = String(ref || '').replace(/^https?:\/\//, '').replace(/^www\./, '').split('/')[0].toLowerCase();
+  let f;
+  if (/instagram/.test(host)) f = 'Instagram';
+  else if (/facebook|fb\.com/.test(host)) f = 'Facebook';
+  else if (/google/.test(host)) f = 'Google';
+  else if (/yahoo/.test(host)) f = 'Yahoo';
+  else if (/bing/.test(host)) f = 'Bing';
+  else if (host && !/memokoala\.com|montanagrills\.cl/.test(host)) f = host;
+  else if (/^(facebook|fb)$/i.test(src)) f = 'Facebook';
+  else if (/^(ig|instagram)$/i.test(src)) f = 'Instagram';
+  else if (/email/i.test(src)) f = 'Email';
+  else f = 'Directo';
+  return [f, [src, med, camp].filter(Boolean).join(' / ')];
+}
+
 function _envioCobrado_(o) {
   return o.currentShippingPriceSet ? _monto_(o.currentShippingPriceSet) : _monto_(o.totalShippingPriceSet);
 }
