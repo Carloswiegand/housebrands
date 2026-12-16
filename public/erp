@@ -2951,20 +2951,20 @@ async function xEficiencia(){
     const meses={};for(let d=R.a;d<=fin;d=xAdd(d,1)){const k=mesK(d);meses[k]=(meses[k]||0)+1;}
     const dm=k=>{const[y,m]=k.split('-').map(Number);return new Date(y,m,0).getDate();};
     const MESN=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
-    let gMeta=0,gGoo=0,gML=0;const gMarca={MemoKoala:0,Montana:0};let sinSplit=0;
+    let gMeta=0,gGoo=0,gML=0;const gMarca={MemoKoala:0,Montana:0};const sinSplit=[];
     Object.entries(meses).forEach(([k,dias])=>{const f=dias/dm(k),g=gm(k),[y,m]=k.split('-').map(Number);
       const meta=num(g['Meta Ads'])||0;gMeta+=meta*f;gGoo+=(num(g['Google Ads'])||0)*f;gML+=(num(g['ML Ads'])||0)*f;
       const docs=(G.gdet||[]).filter(d=>d.conc==='Meta Ads'&&+d.anio===y&&String(d.mes).toLowerCase()===MESN[m-1]);
       const mk=docs.filter(d=>/memokoala/i.test(d.prov)).reduce((s,d)=>s+d.neto,0),mt=docs.filter(d=>/montana/i.test(d.prov)).reduce((s,d)=>s+d.neto,0);
-      if(mk+mt>0){gMarca.MemoKoala+=mk*f;gMarca.Montana+=mt*f;}else{sinSplit+=meta*f;}});
+      if(mk+mt>0){gMarca.MemoKoala+=mk*f;gMarca.Montana+=mt*f;}else if(meta){sinSplit.push([k,meta*f]);}});
     const rows=base.filter(r=>r.fecha>=R.a&&r.fecha<=fin&&r.vb>0);
     const ps=xPedidos(rows.filter(r=>r.canal==='Shopify'));
     const venta=rows.reduce((s,r)=>s+r.vb,0),ventaML=rows.filter(r=>r.canal==='ML').reduce((s,r)=>s+r.vb,0);
     const esAd=p=>xOrigen(p)==='Meta · anuncios',tocoMeta=p=>!esAd(p)&&/Meta Ads/.test(p.rec||'');
     const recOk=ps.some(p=>p.rec);
     const sumV=l=>l.reduce((s,p)=>s+p.vb,0);
-    // si un mes no tiene gasto separado por cuenta, se reparte según la venta de anuncios de cada marca
-    if(sinSplit>0){const a1=sumV(ps.filter(p=>esAd(p)&&p.marca==='MemoKoala')),a2=sumV(ps.filter(p=>esAd(p)&&p.marca==='Montana')),t=a1+a2||1;gMarca.MemoKoala+=sinSplit*a1/t;gMarca.Montana+=sinSplit*a2/t;}
+    // Mes sin gasto separado por cuenta: se reparte según la venta de anuncios de cada marca EN ESE MES; si ese mes ninguna marca vendió por anuncios, va a MemoKoala (antes de ago-2026 solo MemoKoala tenía pauta en Meta)
+    sinSplit.forEach(([k,v])=>{const lm=ps.filter(p=>esAd(p)&&mesK(p.fecha)===k);const a1=sumV(lm.filter(p=>p.marca==='MemoKoala')),a2=sumV(lm.filter(p=>p.marca==='Montana')),t=a1+a2;if(!t){gMarca.MemoKoala+=v;return;}gMarca.MemoKoala+=v*a1/t;gMarca.Montana+=v*a2/t;});
     const marcas=[...new Set(base.map(r=>r.marca))];
     // equilibrio: lo que deja cada venta (meses del período en el P&L)
     const MC=['ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO','SEP','OCT','NOV','DIC'];const GM={};gMensual().forEach(x=>GM[x.mes]=x);
