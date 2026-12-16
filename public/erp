@@ -1183,7 +1183,7 @@ function parseVentas(txt){
     const envioCobradoSH=canal==='Shopify'?envio:0;
     const orden=c[6]||'',origen=c[25]||'';
     rows.push({fecha,mes,anio,marca,canal,sku,prod,qty,vb,costoUnit,costoTotal,mb,mrg,envio,cargoMP,descto,comision,comPct,icn,flexRecupero,costoEnvioML,envioCobradoSH,orden,origen,cliente:origen==='Manual_ERP'?(c[14]||''):'',manual:origen==='Manual_ERP',
-      hora:c[26]||'',cli:c[27]||'',fuente:c[28]||'',camp:c[29]||'',ncomp:pn(c[30])||0,pago:c[31]||'',desp:c[32]||'',regCod:(c[33]||'').toUpperCase(),ciudad:c[21]||'',regNom:c[22]||'',cupon:canal==='Shopify'?(c[14]||''):''});
+      hora:c[26]||'',cli:c[27]||'',fuente:c[28]||'',camp:c[29]||'',ncomp:pn(c[30])||0,pago:c[31]||'',desp:c[32]||'',regCod:(c[33]||'').toUpperCase(),rec:c[34]||'',ciudad:c[21]||'',regNom:c[22]||'',cupon:canal==='Shopify'?(c[14]||''):''});
   }
   return rows;
 }
@@ -2585,7 +2585,7 @@ document.addEventListener('mousedown',e=>{const p=document.getElementById('xs-po
 
 function xBase(){return DATA.filter(r=>r.vb>0&&(!XF.marca||r.marca===XF.marca)&&(!XF.canal||r.canal===XF.canal));}
 function xEn(rows,a,b){return rows.filter(r=>r.fecha>=a&&r.fecha<=b);}
-function xPedidos(rows){const o={};rows.forEach(r=>{const k=r.canal+'|'+r.orden;if(!o[k])o[k]={k,canal:r.canal,fecha:r.fecha,hora:r.hora,cli:r.cli,vb:0,mb:0,u:0,skus:new Set(),reg:xReg(r),ciudad:r.ciudad,fuente:r.fuente,camp:r.camp,pago:r.pago,desp:r.desp,ncomp:r.ncomp,marca:r.marca};const x=o[k];x.vb+=r.vb;x.mb+=r.mb;x.u+=r.qty;x.skus.add(r.sku);});return Object.values(o);}
+function xPedidos(rows){const o={};rows.forEach(r=>{const k=r.canal+'|'+r.orden;if(!o[k])o[k]={k,canal:r.canal,fecha:r.fecha,hora:r.hora,cli:r.cli,vb:0,mb:0,u:0,skus:new Set(),reg:xReg(r),ciudad:r.ciudad,fuente:r.fuente,camp:r.camp,rec:r.rec,pago:r.pago,desp:r.desp,ncomp:r.ncomp,marca:r.marca};const x=o[k];x.vb+=r.vb;x.mb+=r.mb;x.u+=r.qty;x.skus.add(r.sku);});return Object.values(o);}
 function xTot(rows){const p=xPedidos(rows);const vb=rows.reduce((s,r)=>s+r.vb,0),mb=rows.reduce((s,r)=>s+r.mb,0);
   const com=rows.reduce((s,r)=>s+(r.canal==='Shopify'||r.canal==='ML'||r.canal==='HigoKids'?r.cargoMP:0),0);
   const envML=rows.reduce((s,r)=>s+(r.canal==='ML'?r.envio:0),0),flex=rows.reduce((s,r)=>s+(r.canal==='ML'?r.descto:0),0);
@@ -2960,7 +2960,8 @@ async function xEficiencia(){
     const rows=base.filter(r=>r.fecha>=R.a&&r.fecha<=fin&&r.vb>0);
     const ps=xPedidos(rows.filter(r=>r.canal==='Shopify'));
     const venta=rows.reduce((s,r)=>s+r.vb,0),ventaML=rows.filter(r=>r.canal==='ML').reduce((s,r)=>s+r.vb,0);
-    const esAd=p=>xOrigen(p)==='Meta · anuncios',esIG=p=>/^(Instagram|Facebook) orgánico/.test(xOrigen(p));
+    const esAd=p=>xOrigen(p)==='Meta · anuncios',tocoMeta=p=>!esAd(p)&&/Meta Ads/.test(p.rec||'');
+    const recOk=ps.some(p=>p.rec);
     const sumV=l=>l.reduce((s,p)=>s+p.vb,0);
     // si un mes no tiene gasto separado por cuenta, se reparte según la venta de anuncios de cada marca
     if(sinSplit>0){const a1=sumV(ps.filter(p=>esAd(p)&&p.marca==='MemoKoala')),a2=sumV(ps.filter(p=>esAd(p)&&p.marca==='Montana')),t=a1+a2||1;gMarca.MemoKoala+=sinSplit*a1/t;gMarca.Montana+=sinSplit*a2/t;}
@@ -2970,8 +2971,8 @@ async function xEficiencia(){
     let cv=0,vv=0;Object.keys(meses).forEach(k=>{const[y,m]=k.split('-');const x=GM[MC[m-1]+'-'+y.slice(2)];if(x&&x.venta&&x.logOk){cv+=(1-x.vpct)*x.venta;vv+=x.venta;}});
     const contrib=vv?cv/vv:0.49,eq=1/contrib;
     const fx=v=>v.toFixed(1).replace('.',',');
-    // Meta por marca: piso = último clic en un anuncio; techo = además todo lo que llegó desde Instagram o Facebook
-    const metaM=b=>{const l=ps.filter(p=>p.marca===b);const ad=sumV(l.filter(esAd)),ig=sumV(l.filter(esIG));const g=gMarca[b]||0;return{g,ad,ig,piso:g?ad/g:0,techo:g?(ad+ig)/g:0};};
+    // Meta por marca: piso = el último clic fue un anuncio; techo = además los pedidos que hicieron clic en un anuncio en cualquier momento del recorrido (aunque compraran días después por orgánico o directo)
+    const metaM=b=>{const l=ps.filter(p=>p.marca===b);const ad=sumV(l.filter(esAd)),rc=sumV(l.filter(tocoMeta)),nrc=l.filter(tocoMeta).length;const g=gMarca[b]||0;return{g,ad,rc,nrc,piso:g?ad/g:0,techo:g?(ad+rc)/g:0};};
     const gooV=sumV(ps.filter(p=>xOrigen(p)==='Google Ads')),gooN=ps.filter(p=>xOrigen(p)==='Google Ads').length;
     const tacos=ventaML&&gML?gML/ventaML:0,ads=gMeta+gGoo+gML,mer=ads?venta/ads:0;
     const ver=(lo,hi,ref)=>!hi?['Sin medir','']:lo>=Math.max(eq,ref)?['Rinde','up']:hi<eq?['No cubre su costo','dn']:['Apenas cubre','md'];
@@ -2980,18 +2981,21 @@ async function xEficiencia(){
       return`<article class="xp glass"><div class="xk-l">${nom}</div><div class="xk-v">${val}</div><div class="xk-f">${chip(t,c)}${hi&&ref?xVsInd(hi,ref,true):''}<span>${pie}</span></div></article>`;};
     const cards=[];
     marcas.filter(b=>b==='Montana'||b==='MemoKoala').sort().reverse().forEach(b=>{const x=metaM(b);if(!x.g)return;
-      cards.push(tarjeta('Meta · '+b+' <span style="font-weight:400">por cada $1</span>',x.g,x.piso,x.techo,b==='Montana'?2.30:2.28,`gasto ${xM(x.g)}`));});
+      cards.push(tarjeta('Meta · '+b+' <span style="font-weight:400">por cada $1</span>',x.g,x.piso,x.techo,b==='Montana'?2.30:2.28,`gasto ${xM(x.g)}${recOk?` · ${x.nrc} pedido${x.nrc===1?'':'s'} vio el anuncio y volvió después`:''}`));});
     if(gGoo&&marcas.includes('MemoKoala'))cards.push(tarjeta('Google Ads · MemoKoala <span style="font-weight:400">por cada $1</span>',gGoo,gooN?gooV/gGoo:0,gooN?gooV/gGoo:0,0,gooN?`gasto ${xM(gGoo)}`:'se mide desde el 16-dic'));
+    // Mailing: hoy sin costo cargado (Shopify Email); con Klaviyo se carga su costo en Gastos y pasa a medirse por cada $1
+    {const emU=ps.filter(p=>xOrigen(p)==='Email'),emR=ps.filter(p=>xOrigen(p)!=='Email'&&/Email/.test(p.rec||'')),vs=sumV(ps)||1,ev=sumV(emU),er=sumV(emR);
+      if(emU.length||emR.length)cards.push(`<article class="xp glass"><div class="xk-l">Mailing <span style="font-weight:400">venta traída</span></div><div class="xk-v">${xM(ev)}${er?` <span style="font-size:.55em;font-weight:500">+ ${xM(er)}</span>`:''}</div><div class="xk-f"><span class="xph">Sin costo cargado</span><span>${emU.length} pedido${emU.length===1?'':'s'} con último clic en un correo · ${xP(ev/vs,0)} de la venta web${er?` · ${emR.length} más abrieron un correo antes de comprar`:''}</span></div></article>`);}
     if(gML&&ventaML)cards.push(tarjeta('MercadoLibre Ads <span style="font-weight:400">por cada $1</span>',gML,1/tacos,1/tacos,1/X_BENCH.mlAcos[2],`gasto ${xM(gML)} · ${xP(tacos,0)} de la venta ML`));
     // titular
     const est=marcas.filter(b=>b==='Montana'||b==='MemoKoala').map(b=>[b,metaM(b)]).filter(([,x])=>x.g);
     const bien=est.filter(([,x])=>x.piso>=eq).map(([b])=>'Meta · '+b),mal=est.filter(([,x])=>x.techo<eq).map(([b])=>'Meta · '+b);
-    const tit=`${bien.length?`<b style="color:var(--x-pos)">${bien.join(' y ')}</b> ${bien.length>1?'se pagan':'se paga'} sola${bien.length>1?'s':''}. `:''}${mal.length?`<b style="color:var(--x-neg)">${mal.join(' y ')}</b> no alcanza${mal.length>1?'n':''} a pagarse ni contando todo Instagram. `:''}Para no perder, cada $1 tiene que volver como <b>$${fx(eq)}</b>.`;
+    const tit=`${bien.length?`<b style="color:var(--x-pos)">${bien.join(' y ')}</b> ${bien.length>1?'se pagan':'se paga'} sola${bien.length>1?'s':''}. `:''}${mal.length?`<b style="color:var(--x-neg)">${mal.join(' y ')}</b> no alcanza${mal.length>1?'n':''} a pagarse ni contando ${recOk?'a quienes vieron un anuncio y compraron días después':'solo el último clic (falta cargar el recorrido)'}. `:''}Para no perder, cada $1 tiene que volver como <b>$${fx(eq)}</b>.`;
     el.innerHTML=`<div class="xp-h"><h2>¿Rinde la plata de cada canal?</h2><span class="note">${xFmt(R.a)} – ${xFmt(fin)}${cortado?' · después aún sin gastos cargados':''}</span></div>
       <p style="margin:0 0 12px;line-height:1.5">${tit}</p>
       <div class="xg xg-k">${cards.join('')}</div>
       <div class="xk-f" style="margin-top:10px"><span>Toda la publicidad: $1 → <b>$${fx(mer)}</b> de venta</span>${xVsInd(mer,X_BENCH.mer[2],true)}<span>· costo por cliente nuevo ${(()=>{const pr={};DATA.forEach(r=>{if(r.cli&&r.vb>0&&(!pr[r.cli]||r.fecha<pr[r.cli]))pr[r.cli]=r.fecha;});const n=Object.values(pr).filter(f=>f>=R.a&&f<=fin).length;return n?'<b>'+xM(ads/n)+'</b>':'–';})()}</span></div>
-      <details style="margin-top:8px"><summary class="xsmall" style="cursor:pointer">Cómo se calcula</summary><p class="xsmall" style="line-height:1.55;margin-top:6px">Meta muestra un rango: el número menor cuenta solo las compras que llegaron con clic en un anuncio; el mayor suma además todo lo que llegó desde Instagram o Facebook (perfil, historias, link de la bio), porque esas visitas también las empuja la pauta. El veredicto es "Rinde" si incluso el menor supera el equilibrio y "No cubre su costo" si ni el mayor lo alcanza. Gasto neto de Gastos, prorrateado por días. Referencias: ${escH(X_BENCH.fuente)}; ${escH(X_BENCH.merFuente)}; ${escH(X_BENCH.mlFuente)}.</p></details>`;
+      <details style="margin-top:8px"><summary class="xsmall" style="cursor:pointer">Cómo se calcula</summary><p class="xsmall" style="line-height:1.55;margin-top:6px">Meta muestra un rango: el número menor cuenta las compras cuyo último clic fue un anuncio; el mayor suma además los pedidos que en cualquier momento del recorrido hicieron clic en un anuncio etiquetado de Meta, aunque hayan comprado días después entrando por Instagram orgánico, Google o directo (modelo "cualquier clic" de Shopify). Lo que llega desde la bio o las historias sin haber pasado por un anuncio queda como orgánico. El veredicto es "Rinde" si incluso el menor supera el equilibrio y "No cubre su costo" si ni el mayor lo alcanza. Gasto neto de Gastos, prorrateado por días. Referencias: ${escH(X_BENCH.fuente)}; ${escH(X_BENCH.merFuente)}; ${escH(X_BENCH.mlFuente)}.</p></details>`;
   }catch(e){el.innerHTML='<div class="xp-h"><h2>¿Rinde la plata de cada canal?</h2></div><div class="xempty">No se pudo calcular: '+escH(e.message)+'</div>';}
 }
 function xCanales(){
@@ -3242,7 +3246,7 @@ const canalNom=c=>c==='ML'?'MercadoLibre':c;
 function gPedidosVentas(){
   const [desde,hasta]=G.ventPer==='custom'&&G.ventA&&G.ventB?[G.ventA<=G.ventB?G.ventA:G.ventB,G.ventA<=G.ventB?G.ventB:G.ventA]:xPreset(G.ventPer);
   const o={};
-  DATA.filter(r=>r.vb>0&&r.fecha>=desde&&r.fecha<=hasta).forEach(r=>{const k=r.canal+'|'+r.orden;const x=o[k]||(o[k]={k,canal:r.canal,orden:r.orden,fecha:r.fecha,hora:r.hora,marca:r.marca,cli:r.cli,cliente:r.cliente,ciudad:r.ciudad,reg:xReg(r),pago:r.pago,desp:r.desp,ncomp:r.ncomp,fuente:r.fuente,manual:r.manual,vb:0,mb:0,com:0,env:0,flex:0,lin:[]});
+  DATA.filter(r=>r.vb>0&&r.fecha>=desde&&r.fecha<=hasta).forEach(r=>{const k=r.canal+'|'+r.orden;const x=o[k]||(o[k]={k,canal:r.canal,orden:r.orden,fecha:r.fecha,hora:r.hora,marca:r.marca,cli:r.cli,cliente:r.cliente,ciudad:r.ciudad,reg:xReg(r),pago:r.pago,desp:r.desp,ncomp:r.ncomp,fuente:r.fuente,camp:r.camp,rec:r.rec,manual:r.manual,vb:0,mb:0,com:0,env:0,flex:0,lin:[]});
     x.vb+=r.vb;x.mb+=r.mb;x.com+=r.cargoMP;x.env+=r.envio;x.flex+=r.canal==='ML'?r.descto:0;x.lin.push(r);});
   let L=Object.values(o);
   if(G.ventCanal)L=L.filter(p=>p.canal===G.ventCanal);

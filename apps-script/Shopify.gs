@@ -28,7 +28,11 @@ function syncShopify() {
   if (!lock.tryLock(30000)) throw new Error('otra sincronización en curso, no se pudo correr');
   try {
     const res = SHOPIFY_TIENDAS.map(t => _syncTienda_(t));
-    const txt = res.map(r => r.tienda + ': ' + r.msg).join(' | ');
+    // Anuncios y mailing en el recorrido de cada pedido (últimos 60 días). Si falla, la venta ya quedó registrada.
+    let rec;
+    try { rec = completarRecorrido(Utilities.formatDate(new Date(Date.now() - 60 * 864e5), 'America/Santiago', 'yyyy-MM-dd')); }
+    catch (e) { rec = 'recorrido sin completar (' + e.message + ')'; }
+    const txt = res.map(r => r.tienda + ': ' + r.msg).join(' | ') + ' | ' + rec;
     PropertiesService.getScriptProperties().setProperty('SHOPIFY_ULTIMA_SYNC',
       Utilities.formatDate(new Date(), 'America/Santiago', 'yyyy-MM-dd HH:mm') + ' — ' + txt);
     console.log(txt);
@@ -351,6 +355,83 @@ function _origenInforme_(ref, src, med, camp) {
   else if (/email/i.test(src)) f = 'Email';
   else f = 'Directo';
   return [f, [src, med, camp].filter(Boolean).join(' / ')];
+}
+
+// ── Recorrido del cliente: qué anuncios o correos tocó antes de comprar ──
+// Columna AI (35) de Libro_Ventas, "Anuncio en el recorrido": canales pagados o de mailing que aparecen en
+// CUALQUIER clic del recorrido del pedido (modelo "cualquier clic" de Shopify), aunque la compra haya sido
+// días después y el último clic fuera orgánico o directo. Valores: "Meta Ads", "Google Ads", "Email", o
+// varios separados por " + ". Vacío = ningún clic etiquetado como anuncio o correo.
+const COL_RECORRIDO = 35;
+const ENC_RECORRIDO = 'Anuncio en el recorrido';
+
+function _etiquetaPaga_(src, med) {
+  const s = String(src || '').toLowerCase().trim(), m = String(med || '').toLowerCase().trim();
+  if (/^(facebook|fb|instagram|ig|meta|an)$/.test(s) && /^(paid|cpc|ads?|paidsocial|paid_social)\b/.test(m)) return 'Meta Ads';
+  if (s === 'google' && /^(cpc|paid|ppc)\b/.test(m)) return 'Google Ads';
+  if (/klaviyo|email|mailchimp|shopify_email/.test(s) || m === 'email') return 'Email';
+  return '';
+}
+
+function _shopifyQL_(t, token, q) {
+  const body = { query: 'query($q:String!){shopifyqlQuery(query:$q){tableData{columns{name} rows} parseErrors}}', variables: { q: q } };
+  const r = UrlFetchApp.fetch('https://' + t.shop + '.myshopify.com/admin/api/' + SHOPIFY_API_VERSION + '/graphql.json', {
+    method: 'post', contentType: 'application/json', headers: { 'X-Shopify-Access-Token': token },
+    payload: JSON.stringify(body), muteHttpExceptions: true,
+  });
+  if (r.getResponseCode() !== 200) throw new Error(t.nombre + ' ShopifyQL HTTP ' + r.getResponseCode() + ': ' + r.getContentText().slice(0, 160));
+  const j = JSON.parse(r.getContentText());
+  if (j.errors) throw new Error(t.nombre + ': ' + JSON.stringify(j.errors).slice(0, 200));
+  const res = j.data && j.data.shopifyqlQuery;
+  if (!res) throw new Error(t.nombre + ': sin respuesta de ShopifyQL');
+  if (res.parseErrors && res.parseErrors.length) throw new Error(t.nombre + ' ShopifyQL: ' + JSON.stringify(res.parseErrors).slice(0, 200));
+  const cols = (res.tableData.columns || []).map(c => c.name);
+  return { cols: cols, rows: res.tableData.rows || [] };
+}
+
+// Ejecutar a mano para el historial (sin argumento: desde el 1-jul-2026). La sincronización horaria
+// lo corre sola para los últimos 60 días. Reescribe la columna AI solo en los pedidos que Shopify informa.
+function completarRecorrido(desde) {
+  desde = desde || '2026-07-01';
+  const hasta = Utilities.formatDate(new Date(), 'America/Santiago', 'yyyy-MM-dd');
+  const rec = {};
+  SHOPIFY_TIENDAS.forEach(t => {
+    const token = _shopifyToken_(t);
+    if (!token) return;
+    const q = 'FROM sales SHOW orders GROUP BY order_name, utm_source, utm_medium, utm_campaign ' +
+      'WITH ANY_CLICK_ATTRIBUTION SINCE ' + desde + ' UNTIL ' + hasta + ' LIMIT 10000';
+    const d = _shopifyQL_(t, token, q);
+    const cPed = d.cols.find(c => /^orders/.test(c)) || 'orders';
+    console.log(t.nombre + ' recorrido: ' + d.rows.length + ' filas; columnas ' + d.cols.join(', ') + (d.rows[0] ? '; ej. ' + JSON.stringify(d.rows[0]).slice(0, 200) : ''));
+    d.rows.forEach(f => {
+      const v = n => { const i = d.cols.indexOf(n); const x = Array.isArray(f) ? f[i] : f[n]; return (x === null || x === undefined || x === 'Ninguno') ? '' : String(x).trim(); };
+      const ped = v('order_name');
+      if (!ped || !(Number(v(cPed)) > 0)) return;
+      if (!rec[ped]) rec[ped] = {};
+      const e = _etiquetaPaga_(v('utm_source'), v('utm_medium'));
+      if (e) rec[ped][e] = 1;
+    });
+  });
+  const hojaV = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(H_VENTAS);
+  if (hojaV.getMaxColumns() < COL_RECORRIDO) hojaV.insertColumnsAfter(hojaV.getMaxColumns(), COL_RECORRIDO - hojaV.getMaxColumns());
+  const enc = hojaV.getRange(1, COL_RECORRIDO);
+  if (String(enc.getValue()) !== ENC_RECORRIDO) enc.setValue(ENC_RECORRIDO).setFontWeight('bold');
+  const n = hojaV.getLastRow() - 1;
+  if (n < 1) return 'sin filas';
+  const clave = hojaV.getRange(2, 6, n, 2).getValues();   // F (Canal), G (N° orden)
+  const col = hojaV.getRange(2, COL_RECORRIDO, n, 1).getValues();
+  let filas = 0, conMeta = 0;
+  clave.forEach((r, i) => {
+    const o = rec[String(r[1])];
+    if (r[0] !== 'Shopify' || !o) return;
+    const val = ['Meta Ads', 'Google Ads', 'Email'].filter(k => o[k]).join(' + ');
+    if (String(col[i][0] || '') !== val) { col[i][0] = val; filas++; }
+    if (o['Meta Ads']) conMeta++;
+  });
+  if (filas) hojaV.getRange(2, COL_RECORRIDO, n, 1).setValues(col);
+  const msg = 'Recorrido: ' + Object.keys(rec).length + ' pedidos desde ' + desde + ', ' + filas + ' líneas actualizadas, ' + conMeta + ' líneas con Meta Ads en el recorrido';
+  console.log(msg);
+  return msg;
 }
 
 function _envioCobrado_(o) {
