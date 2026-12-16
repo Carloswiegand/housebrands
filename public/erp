@@ -2891,12 +2891,12 @@ function xClientes(){
 function xOrigen(p){
   const c=xNorm(p.camp),f=xFuente(p.fuente,'Shopify');
   if(/^(facebook|fb|instagram|ig|meta|an)\s*\/\s*(paid|cpc|ads?|paidsocial|paid_social)\b/.test(c))return 'Meta · anuncios';
-  if(/^(facebook|fb|instagram|ig|meta)\s*\/\s*social\b/.test(c))return 'Meta · etiqueta "social"';
+  if(/^(facebook|fb|instagram|ig|meta)\s*\/\s*social\b/.test(c))return 'Instagram orgánico · link de la bio o historias';
   if(/^google\s*\/\s*(cpc|paid|ppc)\b/.test(c))return 'Google Ads';
   if(/^google\s*\/\s*product_sync/.test(c))return 'Google Shopping gratis';
   if(/^(klaviyo|email|mailchimp|shopify_email)\b/.test(c))return 'Email';
   if(c)return 'Otra campaña etiquetada';
-  if(f==='Instagram'||f==='Facebook')return 'Meta · sin etiqueta de campaña';
+  if(f==='Instagram'||f==='Facebook')return f+' orgánico · sin etiqueta';
   if(f==='Google')return 'Google orgánico';
   return f;
 }
@@ -2908,7 +2908,9 @@ function xAtribucion(cur,pre){
   const filas=Object.entries(g).map(([o,l])=>({o,n:l.length,vb:l.reduce((s,p)=>s+p.vb,0),mb:l.reduce((s,p)=>s+p.mb,0),na:(ga[o]||[]).length})).sort((a,b)=>b.vb-a.vb);
   const meta=filas.filter(f=>f.o.startsWith('Meta')).reduce((s,f)=>({n:s.n+f.n,vb:s.vb+f.vb}),{n:0,vb:0});
   const vbT=ps.reduce((s,p)=>s+p.vb,0);
-  const tag=o=>o==='Meta · etiqueta "social"'||o==='Meta · sin etiqueta de campaña'?' <span class="xtag y" title="Probablemente es un anuncio sin la etiqueta paid: Analytics lo cuenta como orgánico">revisar etiqueta</span>':'';
+  // "ig / social" es la etiqueta que Instagram agrega sola a los links de la bio y de las historias: es orgánico, no un anuncio mal etiquetado
+  // (los anuncios de The Link It llegan como "facebook / paid / <id de campaña>").
+  const tag=o=>/orgánico/.test(o)&&/Instagram|Facebook/.test(o)?' <span class="xtag n" title="Venta desde el perfil o las historias, sin anuncio pagado">orgánico</span>':'';
   const t1=`<div class="xtw"><table class="xt"><thead><tr><th>Origen</th><th class="r">Pedidos</th><th class="r">% de los pedidos</th><th class="r">Ventas</th><th class="r">Margen bruto</th><th class="r">Ticket</th><th class="r">Pedidos período anterior</th></tr></thead><tbody>${filas.map(f=>`<tr><td><b>${escH(f.o)}</b>${tag(f.o)}</td><td class="r">${f.n}</td><td class="r">${xP(f.n/tot,0)}</td><td class="r">${xM(f.vb)}</td><td class="r">${xM(f.mb)}</td><td class="r">${xM(f.vb/f.n)}</td><td class="r">${pp.length?f.na+' '+xDelta(f.n,f.na):'–'}</td></tr>`).join('')}</tbody></table></div>`;
   const conC=ps.filter(p=>p.camp);const gc=xGrupo(conC,p=>p.marca+'|'+p.camp);
   const cf=Object.entries(gc).map(([k,l])=>{const [m,c]=k.split('|');return{m,c,n:l.length,vb:l.reduce((s,p)=>s+p.vb,0),mb:l.reduce((s,p)=>s+p.mb,0),f0:l.map(p=>p.fecha).sort()[0],f1:l.map(p=>p.fecha).sort().pop()};}).sort((a,b)=>b.vb-a.vb);
