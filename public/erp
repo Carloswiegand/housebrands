@@ -2981,7 +2981,7 @@ async function xEficiencia(){
       return`<article class="xp glass"><div class="xk-l">${nom}</div><div class="xk-v">${val}</div><div class="xk-f">${chip(t,c)}${hi&&ref?xVsInd(hi,ref,true):''}<span>${pie}</span></div></article>`;};
     const cards=[];
     marcas.filter(b=>b==='Montana'||b==='MemoKoala').sort().reverse().forEach(b=>{const x=metaM(b);if(!x.g)return;
-      cards.push(tarjeta('Meta · '+b+' <span style="font-weight:400">por cada $1</span>',x.g,x.piso,x.techo,b==='Montana'?2.30:2.28,`gasto ${xM(x.g)}${recOk?` · ${x.nrc} pedido${x.nrc===1?'':'s'} vio el anuncio y volvió después`:''}`));});
+      cards.push(tarjeta('Meta · '+b+' <span style="font-weight:400">por cada $1</span>',x.g,x.piso,x.techo,b==='Montana'?2.30:2.28,`gasto ${xM(x.g)}${recOk?` · ${x.nrc===1?'1 pedido vio un anuncio y compró':x.nrc+' pedidos vieron un anuncio y compraron'} después`:''}`));});
     if(gGoo&&marcas.includes('MemoKoala'))cards.push(tarjeta('Google Ads · MemoKoala <span style="font-weight:400">por cada $1</span>',gGoo,gooN?gooV/gGoo:0,gooN?gooV/gGoo:0,0,gooN?`gasto ${xM(gGoo)}`:'se mide desde el 16-dic'));
     // Mailing: hoy sin costo cargado (Shopify Email); con Klaviyo se carga su costo en Gastos y pasa a medirse por cada $1
     {const emU=ps.filter(p=>xOrigen(p)==='Email'),emR=ps.filter(p=>xOrigen(p)!=='Email'&&/Email/.test(p.rec||'')),vs=sumV(ps)||1,ev=sumV(emU),er=sumV(emR);
