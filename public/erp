@@ -2938,7 +2938,7 @@ async function xEficiencia(){
   try{
     await Promise.all([gLoadGastos(),gLoadGdet(),gPnlAsegurar()]);
     const usd=(typeof X_USD!=='undefined'&&X_USD)||950;
-    const hoy=new Date(),meses=[];for(let i=6;i>=0;i--){const d=new Date(hoy.getFullYear(),hoy.getMonth()-i,1);meses.push(d.getFullYear()+'-'+(d.getMonth()+1));}
+    const hoy=new Date(),meses=[];for(let i=5;i>=0;i--){const d=new Date(hoy.getFullYear(),hoy.getMonth()-i,1);meses.push(d.getFullYear()+'-'+(d.getMonth()+1));}
     const iso=k=>{const[a,m]=k.split('-');return a+'-'+String(m).padStart(2,'0');};
     const MC=['ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO','SEP','OCT','NOV','DIC'],pl=k=>{const[a,m]=k.split('-');return MC[m-1]+'-'+a.slice(2);};
     const GM={};gMensual().forEach(x=>GM[x.mes]=x);
