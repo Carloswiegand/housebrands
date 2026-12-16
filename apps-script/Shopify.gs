@@ -95,7 +95,6 @@ function _syncTienda_(t) {
       }
     });
     const nAnul = _anularFilas_(hojaV, k => anulados.has(k), 'Cancelado/reembolsado en Shopify ' + t.nombre);
-    const nAtr = _refrescarAtribucion_(hojaV, pedidos);
     const claves = _claves(hojaV);
 
     const rows = [];
@@ -159,7 +158,11 @@ function _syncTienda_(t) {
       hojaV.getRange(ul + 1, 1, rows.length, rows[0].length).setValues(rows);
       _formato(hojaV, ul + 1, rows.length);
     }
-    return { tienda: t.nombre, msg: rows.length + ' líneas nuevas, ' + dup + ' ya existían, ' + omit + ' pedidos omitidos, ' + nAnul + ' líneas anuladas, ' + nAtr + ' atribuciones corregidas' };
+    // El origen se completa después: si algo falla aquí, las ventas ya quedaron registradas.
+    let nOrigen;
+    try { nOrigen = _completarOrigen_(hojaV, pedidos) + ' orígenes completados'; }
+    catch (e) { nOrigen = 'origen sin completar (' + e.message + ')'; console.log(t.nombre + ': ' + nOrigen); }
+    return { tienda: t.nombre, msg: rows.length + ' líneas nuevas, ' + dup + ' ya existían, ' + omit + ' pedidos omitidos, ' + nAnul + ' líneas anuladas, ' + nOrigen };
   } catch (e) {
     return { tienda: t.nombre, msg: 'ERROR ' + e.message };
   }
@@ -220,77 +223,66 @@ function _shopifyPedidos_(t, token, dias) {
 
 // Columnas de análisis: Hora, Cliente, Fuente, Campaña, N° compra cliente, Medio de pago, Despacho, Región código.
 function _shopifyExtra_(o, fecha) {
-  const cj = o.customerJourneySummary || {};
-  const utm = ((cj.lastVisit || {}).utmParameters) || ((cj.firstVisit || {}).utmParameters) || {};
-  const fuente = _fuenteShopify_(o);
+  const origen = _origenShopify_(o);
   return [
     Utilities.formatDate(fecha, 'America/Santiago', 'HH:mm'),
     _clienteId_('SH-', o.email),
-    String(fuente || ''),
-    [utm.source, utm.medium, utm.campaign].filter(Boolean).join(' / '),
-    cj.customerOrderIndex || '',
+    origen[0], origen[1], origen[2],
     (o.paymentGatewayNames || []).join(', '),
     String((o.shippingLine || {}).title || ''),
     _regionCod_((o.shippingAddress || {}).provinceCode),
   ];
 }
 
-// Fuente de la primera visita. Shopify arma el recorrido del cliente (customerJourneySummary)
-// minutos u horas después del pedido: mientras no está listo (ready=false o null) NO es "Directo",
-// es "Pendiente", y la sincronización lo vuelve a consultar hasta que Shopify lo entregue.
-// Antes se grababa "Directo" en la primera corrida y quedaba así para siempre (dic-2026: ~90% de los
-// pedidos Shopify aparecían como Directo aunque Shopify los atribuía a Instagram).
-function _fuenteShopify_(o) {
-  const cj = o.customerJourneySummary;
-  const visita = (cj && (cj.firstVisit || cj.lastVisit)) || {};
-  if (visita.source) return String(visita.source);
-  if (o.sourceName && o.sourceName !== 'web') return String(o.sourceName);
-  if (!cj || cj.ready === false) {
-    const horas = (Date.now() - new Date(o.createdAt).getTime()) / 36e5;
-    return horas < 72 ? 'Pendiente' : 'Directo';   // si a los 3 días Shopify no lo armó, queda Directo
-  }
-  return (cj.firstVisit || cj.lastVisit) ? 'Sin identificar' : 'Directo';
+// [Fuente, Campaña, N° compra cliente]. Shopify calcula el recorrido del cliente unos minutos
+// después del pedido (customerJourneySummary.ready). Mientras no esté listo, un pedido web queda
+// con Fuente vacía, NO como "Directo": _completarOrigen_ la llena en una corrida posterior.
+// (Hasta el 16-dic-2026 se grababa "Directo" en la primera corrida y quedaba así: ~90% de los
+// pedidos Shopify aparecían como Directo aunque Shopify los atribuía a Instagram.)
+function _origenShopify_(o) {
+  const cj = o.customerJourneySummary || {};
+  const web = o.sourceName === 'web';
+  if (!cj.ready) return [web ? '' : String(o.sourceName || ''), '', ''];
+  const visita = cj.firstVisit || cj.lastVisit || {};
+  const utm = ((cj.lastVisit || {}).utmParameters) || ((cj.firstVisit || {}).utmParameters) || {};
+  return [
+    String(visita.source || (web ? 'Directo' : o.sourceName || '')),
+    [utm.source, utm.medium, utm.campaign].filter(Boolean).join(' / '),
+    cj.customerOrderIndex || '',
+  ];
 }
 
-// Vuelve a consultar la atribución (Fuente y Campaña) de pedidos ya registrados que quedaron
-// como Pendiente, Directo o vacíos, y la corrige si Shopify ya la tiene. Solo toca las columnas
-// Fuente (29) y Campaña (30) de Libro_Ventas. Devuelve cuántas líneas cambió.
-function _refrescarAtribucion_(hojaV, pedidos) {
+// Completa Fuente, Campaña y N° compra cliente (columnas 29 a 31) en las ventas Shopify que se
+// guardaron antes de que el recorrido estuviera listo. Corre en cada sincronización sobre los
+// últimos SHOPIFY_DIAS_SYNC días. Solo toca filas con N° compra cliente vacío; no toca nada más.
+function _completarOrigen_(hojaV, pedidos) {
+  const listo = {};
+  pedidos.forEach(o => { if ((o.customerJourneySummary || {}).ready) listo[o.name] = _origenShopify_(o); });
   const n = hojaV.getLastRow() - 1;
-  if (n < 1 || hojaV.getLastColumn() < 30) return 0;
-  const datos = hojaV.getRange(2, 6, n, 25).getValues();   // F (Canal) … AD (Campaña)
-  const filas = {};   // N° orden → índices de fila con atribución por revisar
+  if (n < 1) return 0;
+  const datos = hojaV.getRange(2, 6, n, 26).getValues();   // columnas 6 (Canal) a 31 (N° compra cliente)
+  let filas = 0;
   datos.forEach((r, i) => {
-    if (r[0] !== 'Shopify') return;
-    const f = String(r[23] || '');
-    if (f === '' || f === 'Directo' || f === 'Pendiente') (filas[String(r[1])] = filas[String(r[1])] || []).push(i);
+    const nuevo = listo[String(r[1])];
+    if (r[0] !== 'Shopify' || !nuevo || (r[25] !== '' && r[25] !== null)) return;
+    if (String(r[23]) === nuevo[0] && String(r[24]) === nuevo[1] && nuevo[2] === '') return;   // sin cambios
+    hojaV.getRange(i + 2, 29, 1, 3).setValues([nuevo]);
+    filas++;
   });
-  let cambios = 0;
-  pedidos.forEach(o => {
-    const idx = filas[o.name];
-    if (!idx) return;
-    const ex = _shopifyExtra_(o, new Date(o.processedAt || o.createdAt));
-    idx.forEach(i => {
-      if (datos[i][23] !== ex[2] || String(datos[i][24] || '') !== ex[3]) {
-        datos[i][23] = ex[2]; datos[i][24] = ex[3]; cambios++;
-      }
-    });
-  });
-  if (cambios) hojaV.getRange(2, 29, n, 2).setValues(datos.map(r => [r[23], r[24]]));
-  return cambios;
+  return filas;
 }
 
-// Ejecutar a mano UNA vez: corrige la atribución de los pedidos Shopify de los últimos `dias`
-// (por defecto 120) que quedaron como Directo/Pendiente. La sincronización horaria solo revisa 45 días.
-function corregirAtribucionShopify(dias) {
+// Ejecutar a mano UNA vez después de instalar: corrige el origen de las ventas Shopify de los
+// últimos `dias` (por defecto 120) que quedaron como "Directo" sin serlo. La sincronización
+// automática solo revisa los últimos SHOPIFY_DIAS_SYNC días.
+function corregirOrigenShopify(dias) {
   dias = Number(dias) || 120;
   const hojaV = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(H_VENTAS);
-  let total = 0;
-  SHOPIFY_TIENDAS.forEach(t => {
+  const res = SHOPIFY_TIENDAS.map(t => {
     const token = _shopifyToken_(t);
-    if (token) total += _refrescarAtribucion_(hojaV, _shopifyPedidos_(t, token, dias));
+    return token ? t.nombre + ': ' + _completarOrigen_(hojaV, _shopifyPedidos_(t, token, dias)) : t.nombre + ': sin credenciales';
   });
-  const msg = 'Atribución Shopify corregida en ' + total + ' líneas (últimos ' + dias + ' días)';
+  const msg = 'Origen Shopify corregido (' + dias + ' días) — ' + res.join(' | ');
   console.log(msg);
   return msg;
 }
