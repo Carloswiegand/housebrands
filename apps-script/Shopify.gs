@@ -312,9 +312,12 @@ function completarOrigenHistorico(desde) {
     if (!res) throw new Error(t.nombre + ': sin respuesta de ShopifyQL');
     if (res.parseErrors && res.parseErrors.length) throw new Error(t.nombre + ' ShopifyQL: ' + JSON.stringify(res.parseErrors).slice(0, 200));
     const cols = (res.tableData.columns || []).map(c => c.name);
-    (res.tableData.rows || []).forEach(f => {
+    const rows = res.tableData.rows || [];
+    const cPed = cols.find(c => /^orders/.test(c)) || 'orders';   // con atribución el nombre puede llevar sufijo
+    console.log(t.nombre + ': ' + rows.length + ' filas; columnas ' + cols.join(', ') + (rows[0] ? '; ej. ' + JSON.stringify(rows[0]).slice(0, 200) : ''));
+    rows.forEach(f => {
       const v = n => { const i = cols.indexOf(n); const x = Array.isArray(f) ? f[i] : f[n]; return (x === null || x === undefined || x === 'Ninguno') ? '' : String(x).trim(); };
-      if (!(Number(v('orders')) > 0) || !v('order_name')) return;   // la fila con el pedido acreditado (último clic)
+      if (!(Number(v(cPed)) > 0) || !v('order_name')) return;   // la fila con el pedido acreditado (último clic)
       origen[v('order_name')] = _origenInforme_(v('referrer_url'), v('utm_source'), v('utm_medium'), v('utm_campaign'));
     });
   });
