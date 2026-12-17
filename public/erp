@@ -2585,7 +2585,7 @@ document.addEventListener('mousedown',e=>{const p=document.getElementById('xs-po
 
 function xBase(){return DATA.filter(r=>r.vb>0&&(!XF.marca||r.marca===XF.marca)&&(!XF.canal||r.canal===XF.canal));}
 function xEn(rows,a,b){return rows.filter(r=>r.fecha>=a&&r.fecha<=b);}
-function xPedidos(rows){const o={};rows.forEach(r=>{const k=r.canal+'|'+r.orden;if(!o[k])o[k]={k,canal:r.canal,fecha:r.fecha,hora:r.hora,cli:r.cli,vb:0,mb:0,u:0,skus:new Set(),reg:xReg(r),ciudad:r.ciudad,fuente:r.fuente,camp:r.camp,rec:r.rec,pago:r.pago,desp:r.desp,ncomp:r.ncomp,marca:r.marca};const x=o[k];x.vb+=r.vb;x.mb+=r.mb;x.u+=r.qty;x.skus.add(r.sku);});return Object.values(o);}
+function xPedidos(rows){const o={};rows.forEach(r=>{const k=r.canal+'|'+r.orden;if(!o[k])o[k]={k,canal:r.canal,fecha:r.fecha,hora:r.hora,cli:r.cli,vb:0,mb:0,u:0,skus:new Set(),reg:xReg(r),ciudad:r.ciudad,fuente:r.fuente,camp:r.camp,rec:r.rec,pago:r.pago,desp:r.desp,ncomp:r.ncomp,marca:r.marca,cupon:r.cupon||''};const x=o[k];x.vb+=r.vb;x.mb+=r.mb;x.u+=r.qty;x.skus.add(r.sku);});return Object.values(o);}
 function xTot(rows){const p=xPedidos(rows);const vb=rows.reduce((s,r)=>s+r.vb,0),mb=rows.reduce((s,r)=>s+r.mb,0);
   const com=rows.reduce((s,r)=>s+(r.canal==='Shopify'||r.canal==='ML'||r.canal==='HigoKids'?r.cargoMP:0),0);
   const envML=rows.reduce((s,r)=>s+(r.canal==='ML'?r.envio:0),0),flex=rows.reduce((s,r)=>s+(r.canal==='ML'?r.descto:0),0);
@@ -2984,8 +2984,10 @@ async function xEficiencia(){
       cards.push(tarjeta('Meta · '+b+' <span style="font-weight:400">por cada $1</span>',x.g,x.piso,x.techo,b==='Montana'?2.30:2.28,`gasto ${xM(x.g)}${recOk?` · ${x.nrc===1?'1 pedido vio un anuncio y compró':x.nrc+' pedidos vieron un anuncio y compraron'} después`:''}`));});
     if(gGoo&&marcas.includes('MemoKoala'))cards.push(tarjeta('Google Ads · MemoKoala <span style="font-weight:400">por cada $1</span>',gGoo,gooN?gooV/gGoo:0,gooN?gooV/gGoo:0,0,gooN?`gasto ${xM(gGoo)}`:'se mide desde el 16-dic'));
     // Mailing: hoy sin costo cargado (Shopify Email); con Klaviyo se carga su costo en Gastos y pasa a medirse por cada $1
-    {const emU=ps.filter(p=>xOrigen(p)==='Email'),emR=ps.filter(p=>xOrigen(p)!=='Email'&&/Email/.test(p.rec||'')),vs=sumV(ps)||1,ev=sumV(emU),er=sumV(emR);
-      if(emU.length||emR.length)cards.push(`<article class="xp glass"><div class="xk-l">Mailing <span style="font-weight:400">venta traída</span></div><div class="xk-v">${xM(ev)}${er?` <span style="font-size:.55em;font-weight:500">+ ${xM(er)}</span>`:''}</div><div class="xk-f"><span class="xph">Sin costo cargado</span><span>${emU.length} pedido${emU.length===1?'':'s'} con último clic en un correo · ${xP(ev/vs,0)} de la venta web${er?` · ${emR.length} más abrieron un correo antes de comprar`:''}</span></div></article>`);}
+    // Códigos que solo se entregan por correo (bienvenida, carrito abandonado, post-compra): el pedido que los usa viene del correo aunque el último clic diga otra cosa
+    {const CUP_MAIL=/^(PRIMERACOMPRA|SEGUNDACOMPRA|CARRITO10)$/i;
+      const emU=ps.filter(p=>xOrigen(p)==='Email'),emR=ps.filter(p=>xOrigen(p)!=='Email'&&(/Email/.test(p.rec||'')||CUP_MAIL.test(String(p.cupon||'').trim()))),emC=emR.filter(p=>CUP_MAIL.test(String(p.cupon||'').trim())),vs=sumV(ps)||1,ev=sumV(emU),er=sumV(emR);
+      if(emU.length||emR.length)cards.push(`<article class="xp glass"><div class="xk-l">Mailing <span style="font-weight:400">venta traída</span></div><div class="xk-v">${xM(ev)}${er?` <span style="font-size:.55em;font-weight:500">+ ${xM(er)}</span>`:''}</div><div class="xk-f"><span class="xph">Sin costo cargado</span><span>${emU.length} pedido${emU.length===1?'':'s'} con último clic en un correo · ${xP(ev/vs,0)} de la venta web${er?` · ${emR.length} más pasaron por un correo antes de comprar${emC.length?` (${emC.length} con un código enviado por correo)`:''}`:''}</span></div></article>`);}
     if(gML&&ventaML)cards.push(tarjeta('MercadoLibre Ads <span style="font-weight:400">por cada $1</span>',gML,1/tacos,1/tacos,1/X_BENCH.mlAcos[2],`gasto ${xM(gML)} · ${xP(tacos,0)} de la venta ML`));
     // titular
     const est=marcas.filter(b=>b==='Montana'||b==='MemoKoala').map(b=>[b,metaM(b)]).filter(([,x])=>x.g);
