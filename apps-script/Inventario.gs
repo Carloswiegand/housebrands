@@ -69,7 +69,7 @@ function snapshotInventario() {
 
 // Stock de seguridad (acordado con el dueño el 22-dic-2026, tras la sobreventa del Afilador Nogal del 1-dic).
 // La integración de ABEE no permite publicar menos stock del real, así que cuando un SKU queda con
-// INV_STOCK_SEGURIDAD unidades o menos en Shopify o MercadoLibre (y todavía se puede vender en alguno),
+// INV_STOCK_SEGURIDAD unidades o menos en Shopify (o en ML si no está en Shopify) y todavía se puede vender,
 // se avisa por correo UNA vez al dueño y se deja un borrador para que ABEE lo deje en 0 en su sistema. Se vuelve a avisar solo
 // si el SKU sube sobre el umbral (reposición) y después vuelve a bajar.
 const INV_STOCK_SEGURIDAD = 2;   // el correo de ABEE va en la propiedad del script ABEE_CORREO (no en el repo público)
@@ -80,11 +80,13 @@ function _avisoStockSeguridad_(filas) {
   const nuevos = [];
   filas.forEach(f => {
     const sku = f[1], s = num(f[4]), m = num(f[5]);
-    const vals = [s, m].filter(v => v !== null);
-    if (!vals.length) return;
-    const bajo = Math.min.apply(null, vals) <= INV_STOCK_SEGURIDAD && Math.max.apply(null, vals) > 0;
+    // Manda el stock de Shopify: es el que ABEE actualiza al minuto (criterio del dueño, 22-dic-2026).
+    // ML solo se usa si el SKU no está en Shopify.
+    const ref = s !== null ? s : m;
+    if (ref === null) return;
+    const bajo = ref <= INV_STOCK_SEGURIDAD && (ref > 0 || (m || 0) > 0);
     if (bajo && !avisados[sku]) { avisados[sku] = f[0]; nuevos.push(f); }
-    if (!bajo && Math.min.apply(null, vals) > INV_STOCK_SEGURIDAD) delete avisados[sku];
+    if (ref > INV_STOCK_SEGURIDAD) delete avisados[sku];
   });
   props.setProperty('INV_AVISADOS', JSON.stringify(avisados));
   if (!nuevos.length) return;
@@ -102,7 +104,7 @@ function _avisoStockSeguridad_(filas) {
     borrador = 'Te dejé en Gmail un BORRADOR para ABEE pidiendo dejarlos en 0 (asunto "' + asuntoAbee + '"). Revísalo y envíalo.';
   } catch (e) { borrador = 'No pude crear el borrador para ABEE (' + e.message + '): pídeles por correo que los dejen en 0.'; }
   const cuerpo = 'Estos productos llegaron al stock de seguridad (' + INV_STOCK_SEGURIDAD + ' unidades o menos):\n\n' + lineas.join('\n') +
-    '\n\nQué hacer ahora: pedirle a ABEE que los deje en 0 en su sistema (ellos actualizan Shopify y MercadoLibre).\n' + borrador + '\n\n' +
+    '\n\nQué hacer ahora: pedirle a ABEE que los deje en 0 en su sistema, y mientras tanto pausar o poner en 0 a mano la publicación de MercadoLibre (su stock puede venir atrasado respecto de Shopify).\n' + borrador + '\n\n' +
     'Aviso automático de HB Control (revisión horaria de inventario). Se repite solo si el producto se repone y vuelve a bajar.';
   MailApp.sendEmail(Session.getEffectiveUser().getEmail(), 'HB Control: stock de seguridad — ' + nuevos.map(f => f[1]).join(', '), cuerpo);
 }
