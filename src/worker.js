@@ -122,7 +122,9 @@ async function ventaManual(request, env) {
 
   let body;
   try { body = await request.json(); } catch { return json({ ok: false, error: 'json inválido' }, 400); }
-  if (!['venta_manual', 'anular_manual', 'enriquecer', 'imp_set', 'sync', 'gastos_set', 'config_set', 'pnl_generar', 'gasto_add', 'gasto_del', 'metas_set', 'pref_set', 'scout_idea_add', 'scout_idea_set', 'amazon_add', 'amazon_clasificar', 'solicitud_add', 'solicitud_set', 'mkt_sync', 'benchmark_add', 'contab_subir', 'contab_borrador'].includes(body.action)) return json({ ok: false, error: 'acción desconocida' }, 400);
+  if (!['venta_manual', 'anular_manual', 'enriquecer', 'imp_set', 'sync', 'gastos_set', 'config_set', 'pnl_generar', 'gasto_add', 'gasto_del', 'pref_set', 'scout_idea_add', 'scout_idea_set', 'amazon_add', 'amazon_clasificar', 'solicitud_add', 'solicitud_set', 'mkt_sync', 'benchmark_add', 'contab_subir', 'contab_borrador'].includes(body.action)) return json({ ok: false, error: 'acción desconocida' }, 400);
+  // metas_set se quitó el 22-dic-2026: la hoja Metas solo se cambia a mano desde el editor de Apps Script,
+  // después de que Charly apruebe las cifras. Ninguna pantalla de HB Control la usaba.
   const payload = { ...body, key: env.SHEETS_API_KEY, usuario: identity.email };
 
   // Apps Script responde 302 a googleusercontent; fetch lo sigue con GET y trae el JSON.
