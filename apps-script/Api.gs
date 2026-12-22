@@ -14,7 +14,8 @@
 // POST {key, action:'config_set', valores}        → gastos fijos (hoja Config)
 // POST {key, action:'pnl_generar'}                → regenera la hoja P&L
 // POST {key, action:'gasto_add', doc} / {action:'gasto_del', id} → documentos de gasto (Gastos.gs)
-// POST {key, action:'metas_set', filas}           → proyección del flujo (hoja Metas)
+// (metas_set deshabilitado el 22-dic-2026: la hoja Metas solo se cambia desde el editor)
+// Toda escritura por POST queda registrada en la hoja Bitacora (fecha, usuario, acción, resultado).
 // =============================================================
 
 const API_HOJAS = { ventas: 'Libro_Ventas', pnl: 'P&L', conv: 'Conversion', inv: 'Inventario_Diario', imp: 'Importaciones', scout: 'Scout_Tendencias', estado: 'Estado_Sync', gastos: 'Gastos_Variables', config: 'Config', gdet: 'Gastos_Detalle', metas: 'Metas', prefs: 'Preferencias', ideas: 'Scout_Ideas', seg: 'Scout_Seguimiento', opor: 'Scout_Oportunidades', amazon: 'Scout_Amazon', solic: 'Scout_Solicitudes', mktd: 'Mkt_Diario', mktq: 'Mkt_Consultas', mktp: 'Mkt_Paginas', mktc: 'Mkt_Canales', mkts: 'Mkt_Shopping', mkti: 'Mkt_Indexacion', mktv: 'Mkt_Velocidad', bench: 'Scout_Benchmark', contab: 'Contab_Checklist' };
@@ -62,6 +63,10 @@ function doGet(e) {
 }
 
 function doPost(e) {
+  return bitacoraPost_(e, doPostInterno_);
+}
+
+function doPostInterno_(e) {
   let body;
   try { body = JSON.parse((e && e.postData && e.postData.contents) || '{}'); } catch (err) { return json_({ ok: false, error: 'json inválido' }); }
   const clave = PropertiesService.getScriptProperties().getProperty('API_KEY');
@@ -92,7 +97,7 @@ function doPost(e) {
     if (body.action === 'benchmark_add') return json_(benchmarkAgregar_(body.filas || [], body.fecha));
     if (body.action === 'contab_subir') return json_(contabSubir_(body));
     if (body.action === 'contab_borrador') return json_(contabBorrador_(body.mes));
-    if (body.action === 'metas_set') return json_(metasGuardar_(body.filas || []));
+    // metas_set deshabilitado (22-dic-2026): la hoja Metas solo se cambia desde el editor, con OK de Charly.
     if (body.action === 'gasto_add' || body.action === 'gasto_del') {
       const r = body.action === 'gasto_add' ? gastoDocAgregar_(body.doc || {}) : gastoDocBorrar_(body.id);
       r.pnl = pnlDiferir_();   // el P&L se regenera en segundo plano para no hacer esperar al usuario
@@ -478,4 +483,37 @@ function prefGuardar_(clave, valor) {
   const fila = [clave, txt, Utilities.formatDate(new Date(), 'America/Santiago', 'yyyy-MM-dd HH:mm')];
   if (i === -1) h.appendRow(fila); else h.getRange(i + 2, 1, 1, 3).setValues([fila]);
   return { ok: true };
+}
+
+// ══ BITÁCORA DE ESCRITURAS (22-dic-2026) ══════════════════════
+// Registra cada POST que pasa la clave: quién (correo que entrega el Worker tras Cloudflare Access,
+// o "API directa" si llegó sin pasar por el Worker), qué acción, resultado y un resumen corto.
+// La hoja se crea sola. No guarda la clave ni el cuerpo completo.
+const H_BITACORA = 'Bitacora';
+const BITACORA_ENC = ['Fecha', 'Usuario', 'Acción', 'Resultado', 'Detalle'];
+
+function bitacoraPost_(e, manejador) {
+  let body = {};
+  try { body = JSON.parse((e && e.postData && e.postData.contents) || '{}'); } catch (err) { body = {}; }
+  const clave = PropertiesService.getScriptProperties().getProperty('API_KEY');
+  const autorizado = !!clave && body.key === clave;
+  const salida = manejador(e);
+  try {
+    let res = {};
+    try { res = JSON.parse(salida.getContent()); } catch (err) { res = {}; }
+    const detalle = Object.keys(body).filter(k => ['key', 'usuario', 'action'].indexOf(k) === -1)
+      .map(k => k + '=' + JSON.stringify(body[k])).join(' ').slice(0, 400);
+    const fila = [
+      Utilities.formatDate(new Date(), 'America/Santiago', 'yyyy-MM-dd HH:mm:ss'),
+      autorizado ? (body.usuario || 'API directa (sin Worker)') : 'RECHAZADO (clave inválida)',
+      String(body.action || ''),
+      res.ok ? 'ok' : ('error: ' + String(res.error || '')).slice(0, 120),
+      detalle
+    ];
+    const ss = SpreadsheetApp.getActive();
+    let h = ss.getSheetByName(H_BITACORA);
+    if (!h) { h = ss.insertSheet(H_BITACORA); h.getRange(1, 1, 1, BITACORA_ENC.length).setValues([BITACORA_ENC]).setFontWeight('bold'); h.setFrozenRows(1); }
+    h.appendRow(fila);
+  } catch (err) { console.error('bitácora: ' + err.message); }
+  return salida;
 }
