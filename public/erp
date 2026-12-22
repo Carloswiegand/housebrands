@@ -4119,7 +4119,8 @@ async function gMetaMes(){
     await gLoadMetas();
     if(!PNL.rows.length){window._pnlP=window._pnlP||fetch(CSV_PNL).then(r=>r.text()).then(t=>{PNL=parsePnL(t);pnlLoaded=true;}).finally(()=>{window._pnlP=null;});await window._pnlP;}
     const hoy=new Date(),mes=xIso(hoy).slice(0,7),ini=mes+'-01',dias=new Date(hoy.getFullYear(),hoy.getMonth()+1,0).getDate(),dia=hoy.getDate();
-    const mtd=DATA.filter(r=>r.vb>0&&r.fecha>=ini&&r.fecha<=gHoy()).reduce((s,r)=>s+r.vb,0),proy=mtd/dia*dias;
+    // Las ventas B2B no cuentan para la meta (22-dic-2026).
+    const mtd=DATA.filter(r=>r.vb>0&&r.fecha>=ini&&r.fecha<=gHoy()&&String(r.canal||'').toUpperCase()!=='B2B').reduce((s,r)=>s+r.vb,0),proy=mtd/dia*dias;
     const N=gPlan(mes,'Neutro'),O=gPlan(mes,'Optimista'),P=gPlan(mes,'Pesimista');
     if(!N){el.innerHTML='<div class="xsmall">Carga el flujo de caja para ver la meta del mes.</div>';return;}
     const fijos=gFijosPlan(N),varPlan=(N.costo+N.log+(N.com||0))/100,bePlan=fijos/(1-varPlan);
