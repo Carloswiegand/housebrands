@@ -1871,7 +1871,7 @@ function renderPnL(){
   const ps=row=>{if(!row)return 0;return idxs.reduce((s,i)=>s+(row.mv[i]||0),0);};
   const pv=row=>{if(!row)return idxs.map(()=>0);return idxs.map(i=>row.mv[i]||0);};
   const vbT=fr('VENTA BRUTA TOTAL'),mbT=fr('MARGEN BRUTO TOTAL');
-  const logN=fr('TOTAL LOG'),mktT=fr('TOTAL MARKETING'),techT=fr('TOTAL TECH'),admT=fr('TOTAL ADMINISTRACI');
+  const logN=fr('TOTAL GASTOS VARIABLES'),envT=fr('TOTAL ENVÍOS'),ffT=fr('TOTAL FULFILLMENT'),comT=fr('TOTAL COMISIONES'),mktT=fr('TOTAL MARKETING'),techT=fr('TOTAL TECH'),admT=fr('TOTAL ADMINISTRACI');
   const res=fr('RESULTADO NETO');
   const vbS=ps(vbT),mbS=ps(mbT),resS=ps(res);
   const mrgP=vbS>0?mbS/vbS:0;
@@ -1902,7 +1902,7 @@ function renderPnL(){
   }).join('');
   document.getElementById('pnl-bar-lbls').innerHTML=rvals.map((_,i)=>`<div style="flex:1;text-align:center;font-family:var(--mono);font-size:7px;color:var(--light)">${(labels[i]||'').slice(0,6)}</div>`).join('');
 
-  const gRows=[{lbl:'Logístico neto',row:logN,icon:'🚚'},{lbl:'Marketing',row:mktT,icon:'📣'},{lbl:'Tech & SW',row:techT,icon:'💻'},{lbl:'Admin',row:admT,icon:'📋'}];
+  const gRows=[{lbl:'Envíos',row:envT,icon:'🚚'},{lbl:'Bodegaje y fulfillment',row:ffT,icon:'📦'},{lbl:'Comisiones de venta',row:comT,icon:'💳'},{lbl:'Marketing',row:mktT,icon:'📣'},{lbl:'Tech & SW',row:techT,icon:'💻'},{lbl:'Admin',row:admT,icon:'📋'}];
   document.getElementById('gasto-pct').innerHTML=gRows.map(g=>{
     const v=ps(g.row),pct=vbS>0?(v/vbS*100).toFixed(1):0;
     return`<div style="margin-bottom:14px">
@@ -1954,9 +1954,11 @@ function renderPnLTable(idxs,labels,rows){
   }
 
   const sections=[
-    {title:'▶ GASTOS LOGÍSTICOS',bg:'#BF360C',rows:['ABEE — Fulfillment','ABEE — Envíos','SENDU','ML Colecta','Comisión MercadoPago','Comisión ML','ML FLEX — Bonificación','Envío cobrado a clientes','TOTAL LOGÍSTICO NETO']},
+    {title:'▶ ENVÍOS (logística)',bg:'#E65100',rows:['ABEE — Envíos','SENDU','ML Colecta','ML FLEX — Bonificación','Envío cobrado a clientes','TOTAL ENVÍOS NETO']},
+    {title:'▶ BODEGAJE Y FULFILLMENT',bg:'#BF360C',rows:['ABEE — Fulfillment','TOTAL FULFILLMENT']},
+    {title:'▶ COMISIONES DE VENTA',bg:'#8D6E63',rows:['Comisión MercadoPago','Comisión ML','Shopify MK — Txn','Shopify MT — Txn','TOTAL COMISIONES DE VENTA']},
     {title:'▶ MARKETING',bg:'#4A148C',rows:['The Link It','Meta Ads','Google Ads','MercadoLibre Ads','TOTAL MARKETING']},
-    {title:'▶ TECH & SOFTWARE',bg:'#1565C0',rows:['Shopify MK — Fee','Shopify MK — Txn','Shopify MT — Fee','Shopify MT — Txn','Claude Pro','Google Workspace','Canva','TOTAL TECH & SOFTWARE']},
+    {title:'▶ TECH & SOFTWARE',bg:'#1565C0',rows:['Shopify MK — Fee','Shopify MT — Fee','Claude','Google Workspace','Canva','TOTAL TECH & SOFTWARE']},
     {title:'▶ ADMINISTRACIÓN',bg:'#37474F',rows:['BP Consulting','Remuneraciones','Otros Admin','TOTAL ADMINISTRACIÓN']},
   ];
   sections.forEach(sec=>{
@@ -1979,7 +1981,7 @@ function renderPnLTable(idxs,labels,rows){
   }
 
   html+=`<tr class="shdr"><td colspan="${labels.length+2}" style="background:#37474F">▶ MÉTRICAS % SOBRE VENTA</td></tr>`;
-  ['% Margen Bruto / Venta','% Logístico Neto / Venta','% Marketing / Venta','% Tech / Venta','% Admin / Venta','% Resultado Neto / Venta'].forEach(rn=>{
+  ['% Margen Bruto / Venta','% Envíos / Venta','% Fulfillment / Venta','% Comisiones de venta / Venta','% Marketing / Venta','% Tech / Venta','% Admin / Venta','% Resultado Neto / Venta'].forEach(rn=>{
     const row=fr(rn);if(!row)return;
     const tds=idxs.map(i=>{const v=row.mv[i]||0;return`<td>${v?v.toFixed(1)+'%':'—'}</td>`;}).join('');
     html+=`<tr class="compact"><td>${row.concepto}</td>${tds}<td class="td-tot">${pavg(row.mv).toFixed(1)}%</td></tr>`;
@@ -3321,20 +3323,22 @@ async function xPnlG(){
   const i=G.pnlMes,pi=conVenta[conVenta.indexOf(i)-1];
   const v=(t,j)=>{const r=fr(t);return r&&j!==undefined?(r.mv[j]||0):0;};
   const ab=x=>Math.abs(x);
-  const M=j=>{const venta=v('VENTA BRUTA TOTAL',j),mb=v('MARGEN BRUTO TOTAL',j),log=ab(v('TOTAL LOG',j)),mkt=ab(v('TOTAL MARKETING',j)),tech=ab(v('TOTAL TECH',j)),adm=ab(v('TOTAL ADMINISTRACI',j)),res=v('RESULTADO NETO',j);
+  const M=j=>{const venta=v('VENTA BRUTA TOTAL',j),mb=v('MARGEN BRUTO TOTAL',j),log=ab(v('TOTAL GASTOS VARIABLES',j)),mkt=ab(v('TOTAL MARKETING',j)),tech=ab(v('TOTAL TECH',j)),adm=ab(v('TOTAL ADMINISTRACI',j)),res=v('RESULTADO NETO',j);
     const ads=ab(v('Meta Ads',j))+ab(v('Google Ads',j))+ab(v('MercadoLibre Ads',j)),agencia=ab(v('The Link It',j));
     const contrib=mb-log-ads,fijos=agencia+tech+adm;return{venta,mb,log,mkt,tech,adm,res,ads,agencia,contrib,fijos,cpct:venta?contrib/venta:0,eq:contrib>0?fijos/(contrib/venta):0};};
   const C=M(i),P=pi!==undefined?M(pi):null;
   const pct=x=>C.venta?xP(x/C.venta):'–';
   // cascada
-  const segs=[['Venta bruta',C.venta,0,'#3355f0'],['Costo de productos',C.venta-C.mb,C.mb,'#e7a27b'],['Margen bruto',C.mb,0,'#5b74f3'],['Logística neta',C.log,C.mb-C.log,'#e7a27b'],['Marketing',C.mkt,C.mb-C.log-C.mkt,'#b4410f'],['Tecnología',C.tech,C.mb-C.log-C.mkt-C.tech,'#e7a27b'],['Administración',C.adm,C.res,'#e7a27b'],['Resultado',C.res,0,C.res>=0?'#0b7a4b':'#b4410f']];
+  const segs=[['Venta bruta',C.venta,0,'#3355f0'],['Costo de productos',C.venta-C.mb,C.mb,'#e7a27b'],['Margen bruto',C.mb,0,'#5b74f3'],['Envíos, bodega y comisiones',C.log,C.mb-C.log,'#e7a27b'],['Marketing',C.mkt,C.mb-C.log-C.mkt,'#b4410f'],['Tecnología',C.tech,C.mb-C.log-C.mkt-C.tech,'#e7a27b'],['Administración',C.adm,C.res,'#e7a27b'],['Resultado',C.res,0,C.res>=0?'#0b7a4b':'#b4410f']];
   const tope=Math.max(C.venta,1);
   const wf=segs.map(([l,val,base,col])=>{const b=Math.max(0,Math.min(base,base+(val<0?val:0)));return`<div class="c"><i style="bottom:${(b/tope*100).toFixed(2)}%;height:${Math.max(0.6,ab(val)/tope*100).toFixed(2)}%;background:${col}"></i></div>`;}).join('');
   const wl=segs.map(([l,val],k)=>`<div><b>${k===0||k===2||k===7?'':'−'}${clp(ab(val))}</b>${l}${k>0?' '+pct(ab(val)):''}</div>`).join('');
   const d=(a,b,inv)=>P?xDelta(a,b,inv):'';
   const fila=(t,cls,lbl)=>{const r=fr(t);if(!r)return'';const a=r.mv[i]||0,b=pi!==undefined?(r.mv[pi]||0):null;return`<tr class="${cls||''}"><td>${escH(lbl||r.concepto)}</td><td class="r">${b===null?'–':clp(b)}</td><td class="r">${clp(a)}</td><td class="r">${C.venta?xP(ab(a)/C.venta):'–'}</td></tr>`;};
   const tabla=[['VENTA BRUTA TOTAL','grp','Venta bruta'],['Venta Bruta MemoKoala','ind','MemoKoala'],['Venta Bruta Montana','ind','Montana'],['MARGEN BRUTO TOTAL','grp','Margen bruto'],
-    ['TOTAL LOG','grp','Logística neta'],['ABEE — Fulfillment','ind'],['ABEE — Envíos','ind'],['Comisión MercadoPago','ind'],['Comisión ML','ind'],['ML Colecta','ind'],['ML FLEX','ind'],['Envío cobrado','ind'],
+    ['TOTAL ENVÍOS','grp','Envíos (neto)'],['ABEE — Envíos','ind'],['ML Colecta','ind'],['ML FLEX','ind'],['Envío cobrado','ind'],
+    ['TOTAL FULFILLMENT','grp','Bodegaje y fulfillment'],['ABEE — Fulfillment','ind'],
+    ['TOTAL COMISIONES','grp','Comisiones de venta'],['Comisión MercadoPago','ind'],['Comisión ML','ind'],['Shopify MK — Txn','ind'],['Shopify MT — Txn','ind'],
     ['TOTAL MARKETING','grp','Marketing'],['The Link It','ind'],['Meta Ads','ind'],['Google Ads','ind'],['MercadoLibre Ads','ind'],
     ['TOTAL TECH','grp','Tecnología y software'],['TOTAL ADMINISTRACI','grp','Administración'],['BP Consulting','ind'],['Remuneraciones','ind'],['RESULTADO NETO','tot','Resultado neto']].map(x=>fila(...x)).join('');
   el.innerHTML=`<section class="xp glass" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="xsmall">Mes</span><div class="xchips">${conVenta.slice(-8).map(j=>`<button type="button" class="xchip${j===i?' on':''}" onclick="G.pnlMes=${j};xPnlG()">${escH(meses[j])}</button>`).join('')}</div><span class="xsmall" style="margin-left:auto">${P?'comparado con '+escH(meses[pi]):''}</span></section>
@@ -4121,13 +4125,14 @@ async function gMetaMes(){
     const fijos=gFijosPlan(N),varPlan=(N.costo+N.log)/100,bePlan=fijos/(1-varPlan);
     // operación real: % de costo de productos y de logística del último mes cerrado del P&L
     const {meses,rows}=PNL;const fr=t=>rows.find(r=>r.concepto.toUpperCase().includes(t.toUpperCase()));
-    const vb=fr('VENTA BRUTA TOTAL'),mbR=fr('MARGEN BRUTO TOTAL'),lgR=fr('TOTAL LOG');
-    // Se excluye el mes en curso y los meses sin las facturas de logística cargadas (logística < 3% de la venta).
+    const vb=fr('VENTA BRUTA TOTAL'),mbR=fr('MARGEN BRUTO TOTAL'),lgR=fr('TOTAL GASTOS VARIABLES');
+    // Se excluye el mes en curso y los meses sin la factura de ABEE cargada (fulfillment en 0).
+    const ffR=fr('TOTAL FULFILLMENT');
     const MC=['ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO','SEP','OCT','NOV','DIC'],hoyD=new Date(gHoy()+'T12:00:00'),curLbl=MC[hoyD.getMonth()]+'-'+String(hoyD.getFullYear()).slice(2);
-    const idx=meses.map((m,i)=>i).filter(i=>vb&&vb.mv[i]>0&&lgR&&String(meses[i]).toUpperCase()!==curLbl&&Math.abs(lgR.mv[i])/vb.mv[i]>=0.03);const j=idx[idx.length-1];
+    const idx=meses.map((m,i)=>i).filter(i=>vb&&vb.mv[i]>0&&lgR&&String(meses[i]).toUpperCase()!==curLbl&&(ffR?Math.abs(ffR.mv[i])>0:Math.abs(lgR.mv[i])/vb.mv[i]>=0.03));const j=idx[idx.length-1];
     let beReal=0,txtReal='';
     if(j!==undefined){const v=vb.mv[j],cPct=1-(mbR.mv[j]||0)/v,lPct=Math.abs(lgR.mv[j])/v;beReal=fijos/(1-cPct-lPct);
-      txtReal=`Con tu operación real de ${escH(meses[j])} (costo ${xP(cPct,0)} + logística ${xP(lPct,0)}, el flujo supone ${xP(varPlan,0)}) necesitas <b>${clp(beReal)}</b>.`;}
+      txtReal=`Con tu operación real de ${escH(meses[j])} (costo ${xP(cPct,0)} + envíos, bodega y comisiones ${xP(lPct,0)}, el flujo supone ${xP(varPlan,0)}) necesitas <b>${clp(beReal)}</b>.`;}
     const meta=N.ventas,tope=Math.max(meta,beReal,bePlan,O?O.ventas:0,proy)*1.05;
     const pos=v=>Math.min(100,v/tope*100).toFixed(1);
     const mk=(v,c,l)=>v?`<span class="mm-k" style="left:${pos(v)}%;background:${c}" title="${l}: ${clp(v)}"></span>`:'';
@@ -4156,15 +4161,14 @@ function gMensual(){
   const fr=t=>rows.find(r=>r.concepto.toUpperCase().includes(t.toUpperCase()));
   const v=(r,i)=>r?(+r.mv[i]||0):0;
   const abee=rows.filter(r=>/^ABEE/i.test(r.concepto));
-  const vb=fr('VENTA BRUTA TOTAL'),mb=fr('MARGEN BRUTO TOTAL'),lg=fr('TOTAL LOG'),mk=fr('TOTAL MARKETING'),te=fr('TOTAL TECH'),ad=fr('TOTAL ADMIN'),rem=fr('Remuneraciones');
-  const txn=rows.filter(r=>/txn/i.test(r.concepto));
-  const MC=['ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO','SEP','OCT','NOV','DIC'],h=new Date(gHoy()+'T12:00:00'),cur=MC[h.getMonth()]+'-'+String(h.getFullYear()).slice(2);
+  const vb=fr('VENTA BRUTA TOTAL'),mb=fr('MARGEN BRUTO TOTAL'),lg=fr('TOTAL GASTOS VARIABLES'),mk=fr('TOTAL MARKETING'),te=fr('TOTAL TECH'),ad=fr('TOTAL ADMIN'),rem=fr('Remuneraciones');
+    const MC=['ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO','SEP','OCT','NOV','DIC'],h=new Date(gHoy()+'T12:00:00'),cur=MC[h.getMonth()]+'-'+String(h.getFullYear()).slice(2);
   return meses.map((m,i)=>{
     const venta=v(vb,i);if(!(venta>0))return null;
-    const costo=venta-v(mb,i),log=Math.abs(v(lg,i)),tx=txn.reduce((s,r)=>s+v(r,i),0);
-    const fijos=Math.abs(v(mk,i))+Math.abs(v(te,i))-tx+Math.abs(v(ad,i))-Math.abs(v(rem,i));
-    const variable=costo+log+tx,total=variable+fijos,vpct=variable/venta;
-    return{mes:m,i,actual:String(m).toUpperCase()===cur,venta,costo,log:log+tx,mkt:Math.abs(v(mk,i)),otros:fijos-Math.abs(v(mk,i)),fijos,total,res:venta-total,vpct,
+    const costo=venta-v(mb,i),log=Math.abs(v(lg,i));
+    const fijos=Math.abs(v(mk,i))+Math.abs(v(te,i))+Math.abs(v(ad,i))-Math.abs(v(rem,i));
+    const variable=costo+log,total=variable+fijos,vpct=variable/venta;
+    return{mes:m,i,actual:String(m).toUpperCase()===cur,venta,costo,log:log,mkt:Math.abs(v(mk,i)),otros:fijos-Math.abs(v(mk,i)),fijos,total,res:venta-total,vpct,
       logOk:abee.reduce((s,r)=>s+Math.abs(v(r,i)),0)>0,be:vpct<1?fijos/(1-vpct):0};
   }).filter(Boolean);
 }
