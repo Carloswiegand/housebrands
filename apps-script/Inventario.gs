@@ -59,11 +59,52 @@ function snapshotInventario() {
     const msg = hoy + ' — ' + filas.length + ' SKUs, ' + revisar.length + ' por revisar' + (revisar.length ? ': ' + revisar.join('; ') : '') +
       (sh.errores.length ? ' | errores: ' + sh.errores.join('; ') : '') + (ml.error ? ' | ML: ' + ml.error : '');
     PropertiesService.getScriptProperties().setProperty('INVENTARIO_ULTIMO', msg);
+    try { _avisoStockSeguridad_(filas); } catch (e) { console.log('Aviso stock de seguridad: ' + e.message); }
     console.log(msg);
     return msg;
   } finally {
     lock.releaseLock();
   }
+}
+
+// Stock de seguridad (acordado con el dueño el 22-dic-2026, tras la sobreventa del Afilador Nogal del 1-dic).
+// La integración de ABEE no permite publicar menos stock del real, así que cuando un SKU queda con
+// INV_STOCK_SEGURIDAD unidades o menos en Shopify o MercadoLibre (y todavía se puede vender en alguno),
+// se avisa por correo UNA vez al dueño y se deja un borrador para que ABEE lo deje en 0 en su sistema. Se vuelve a avisar solo
+// si el SKU sube sobre el umbral (reposición) y después vuelve a bajar.
+const INV_STOCK_SEGURIDAD = 2;   // el correo de ABEE va en la propiedad del script ABEE_CORREO (no en el repo público)
+function _avisoStockSeguridad_(filas) {
+  const props = PropertiesService.getScriptProperties();
+  const avisados = JSON.parse(props.getProperty('INV_AVISADOS') || '{}');
+  const num = v => (v === '' || v === null || v === undefined) ? null : Number(v);
+  const nuevos = [];
+  filas.forEach(f => {
+    const sku = f[1], s = num(f[4]), m = num(f[5]);
+    const vals = [s, m].filter(v => v !== null);
+    if (!vals.length) return;
+    const bajo = Math.min.apply(null, vals) <= INV_STOCK_SEGURIDAD && Math.max.apply(null, vals) > 0;
+    if (bajo && !avisados[sku]) { avisados[sku] = f[0]; nuevos.push(f); }
+    if (!bajo && Math.min.apply(null, vals) > INV_STOCK_SEGURIDAD) delete avisados[sku];
+  });
+  props.setProperty('INV_AVISADOS', JSON.stringify(avisados));
+  if (!nuevos.length) return;
+  const lineas = nuevos.map(f => '- ' + f[1] + ' ' + f[2] + ' (' + f[3] + '): Shopify ' + (f[4] === '' ? '–' : f[4]) + ' · MercadoLibre ' + (f[5] === '' ? '–' : f[5]));
+  // Borrador para ABEE (no se envía): ellos dejan el SKU en 0 en su sistema y eso se replica a Shopify y ML.
+  const lineasAbee = nuevos.map(f => '- ' + f[1] + ' (' + f[2] + ')');
+  const asuntoAbee = 'Dejar en 0 el stock publicado: ' + nuevos.map(f => f[1]).join(', ');
+  let borrador = '';
+  try {
+    const correoAbee = props.getProperty('ABEE_CORREO');
+    if (!correoAbee) throw new Error('falta la propiedad ABEE_CORREO');
+    GmailApp.createDraft(correoAbee, asuntoAbee, 'Hola Baltazar,\n\nEstos productos llegaron a nuestro stock de seguridad (' + INV_STOCK_SEGURIDAD +
+      ' unidades o menos):\n\n' + lineasAbee.join('\n') + '\n\n¿Me los pueden dejar en 0 en su sistema, para que no se sigan vendiendo en Shopify ni en MercadoLibre? ' +
+      'Las unidades que quedan las dejamos reservadas; les aviso cuando se puedan volver a publicar.\n\nGracias,\nCarlos');
+    borrador = 'Te dejé en Gmail un BORRADOR para ABEE pidiendo dejarlos en 0 (asunto "' + asuntoAbee + '"). Revísalo y envíalo.';
+  } catch (e) { borrador = 'No pude crear el borrador para ABEE (' + e.message + '): pídeles por correo que los dejen en 0.'; }
+  const cuerpo = 'Estos productos llegaron al stock de seguridad (' + INV_STOCK_SEGURIDAD + ' unidades o menos):\n\n' + lineas.join('\n') +
+    '\n\nQué hacer ahora: pedirle a ABEE que los deje en 0 en su sistema (ellos actualizan Shopify y MercadoLibre).\n' + borrador + '\n\n' +
+    'Aviso automático de HB Control (revisión horaria de inventario). Se repite solo si el producto se repone y vuelve a bajar.';
+  MailApp.sendEmail(Session.getEffectiveUser().getEmail(), 'HB Control: stock de seguridad — ' + nuevos.map(f => f[1]).join(', '), cuerpo);
 }
 
 // Crea (una sola vez) el activador horario.
@@ -155,7 +196,16 @@ function _stockML_() {
     return String((a && a.value_name) || x.seller_custom_field || '').trim();
   };
   for (let i = 0; i < ids.length; i += 20) {
-    const lote = _mlGet_('/items?ids=' + ids.slice(i, i + 20).join(',') + '&attributes=id,title,status,available_quantity,seller_custom_field,attributes,variations');
+    const grupo = ids.slice(i, i + 20), atr = '&attributes=id,title,status,available_quantity,seller_custom_field,attributes,variations';
+    let lote;
+    // La consulta múltiple a veces responde HTTP 410 (dic-2026: falló 15 de 21 días y dejó el inventario sin dato ML).
+    // Si falla, se piden las publicaciones una por una y se saltan solo las que fallen.
+    try { lote = _mlGet_('/items?ids=' + grupo.join(',') + atr); }
+    catch (e) {
+      lote = [];
+      grupo.forEach(id => { try { lote.push({ code: 200, body: _mlGet_('/items/' + id + '?' + atr.slice(1)) }); } catch (x) { out.fallidas = (out.fallidas || 0) + 1; } });
+      if (!lote.length) throw e;
+    }
     lote.forEach(r => {
       const it = r.body || {};
       const filas = (it.variations && it.variations.length)
