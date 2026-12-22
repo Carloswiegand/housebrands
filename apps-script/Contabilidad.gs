@@ -39,7 +39,7 @@ const CONTAB_ABEE_ENC = ['Mes', 'Pedidos', 'Envíos', 'Comisión', 'Reembolso', 
 const CONTAB_CORREO = [
   { id: 'linkit', grupo: 'Proveedores', item: 'Factura The Link It (fee agencia)', q: 'from:pagos@thelinkit.com subject:factura', desde: [0, 1], hasta: [0, 28], ext: /\.pdf$/i, llega: 'primeros días del mes' },
   { id: 'bpc', grupo: 'Proveedores', item: 'Factura BP Consulting', q: 'from:aboul@bp-consulting.cl has:attachment', desde: [0, 20], hasta: [1, 12], ext: /\.pdf$/i, llega: 'fin de mes' },
-  { id: 'abee', grupo: 'Proveedores', item: 'Factura y desglose ABEE', q: 'from:baltazar@abeechile.com has:attachment', desde: [1, 1], hasta: [1, 20], ext: /\.(pdf|xlsx)$/i, llega: 'primera semana del mes siguiente' },
+  { id: 'abee', grupo: 'Proveedores', item: 'Factura y desglose ABEE', q: 'from:baltazar@abeechile.com has:attachment', desde: [1, 1], hasta: [1, 22], ext: /\.(pdf|xlsx)$/i, llega: 'entre el 1 y el 21 del mes siguiente' },
   { id: 'shopify', grupo: 'Shopify', item: 'Facturas Shopify MemoKoala y Montana', q: 'from:billing@shopify.com subject:factura', desde: [1, 1], hasta: [1, 28], ext: /\.pdf$/i, llega: '~17 (MemoKoala) y ~18 (Montana) del mes siguiente', minimo: 2 },
   { id: 'workspace', grupo: 'Proveedores', item: 'Factura Google Workspace', q: 'from:payments-noreply@google.com subject:"Google Workspace"', desde: [1, 1], hasta: [1, 12], ext: /\.pdf$/i, llega: '~2 del mes siguiente' },
   { id: 'cartola', grupo: 'Banco', item: 'Cartola BCI (PDF del correo)', q: 'from:bcimail@bci.cl subject:cartola', desde: [1, 1], hasta: [1, 8], ext: /\.pdf$/i, protegido: true, llega: '~1 del mes siguiente' },
@@ -595,7 +595,11 @@ function contabGastosMes(mes) {
 
 function contabProgramado() { correr_('Contabilidad', () => contabPreparar()); }
 
+// Dos corridas al mes (acordado 21-dic-2026):
+//   día 19, 8:00 → aviso: muestra qué documentos faltan con 3 días para pedirlos.
+//   día 22, 7:00 → definitiva: vuelve a buscar todo hasta ese día y reemplaza Excel y borrador antes del envío a Sandra.
 function activarContabilidad() {
   ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'contabProgramado').forEach(t => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('contabProgramado').timeBased().onMonthDay(19).atHour(8).inTimezone(CONTAB_TZ).create();
+  ScriptApp.newTrigger('contabProgramado').timeBased().onMonthDay(22).atHour(7).inTimezone(CONTAB_TZ).create();
 }

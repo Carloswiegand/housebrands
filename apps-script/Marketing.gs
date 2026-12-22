@@ -15,7 +15,11 @@
 //   Mkt_Shopping   Marca | ID | Producto | Estado | Problemas
 //   Mkt_Indexacion Marca | URL | Tipo | Veredicto | Estado | Último rastreo | Canónica de Google | Revisado
 //   Mkt_Velocidad  Fecha | Marca | URL | Dispositivo | Puntaje | LCP s | INP ms | CLS | Datos reales
+//   Mkt_Paises     Marca | País | Clics | Impresiones | CTR | Posición | Clics antes | Impresiones antes |
+//                  Sesiones GA4 | Sesiones antes | Compras GA4 | Ingresos GA4   (todos los países, 28 días)
 // "antes" = los 28 días anteriores a los últimos 28.
+// SOLO CHILE: Search Console y Analytics 4 se filtran por Chile en todas las hojas salvo Mkt_Paises
+// (regla del dueño, 21-dic-2026: se vende solo en Chile; el resto del mundo infla los datos).
 // =============================================================
 
 const MKT_MARCAS = [
@@ -34,8 +38,11 @@ const MKT_ENC = {
   Mkt_Canales: ['Marca', 'Canal', 'Sesiones', 'Sesiones antes', 'Compras', 'Ingresos'],
   Mkt_Shopping: ['Marca', 'ID', 'Producto', 'Estado', 'Problemas'],
   Mkt_Indexacion: ['Marca', 'URL', 'Tipo', 'Veredicto', 'Estado', 'Último rastreo', 'Canónica de Google', 'Revisado'],
-  Mkt_Velocidad: ['Fecha', 'Marca', 'URL', 'Dispositivo', 'Puntaje', 'LCP s', 'INP ms', 'CLS', 'Datos reales']
+  Mkt_Velocidad: ['Fecha', 'Marca', 'URL', 'Dispositivo', 'Puntaje', 'LCP s', 'INP ms', 'CLS', 'Datos reales'],
+  Mkt_Paises: ['Marca', 'País', 'Clics', 'Impresiones', 'CTR', 'Posición', 'Clics antes', 'Impresiones antes', 'Sesiones GA4', 'Sesiones antes', 'Compras GA4', 'Ingresos GA4']
 };
+const MKT_PAIS_GSC = 'chl';     // código ISO-3 de Search Console
+const MKT_PAIS_GA4 = 'CL';      // código ISO-2 de Analytics 4 (dimensión countryId)
 
 // ── utilidades ────────────────────────────────────────────────
 function _mkFecha_(diasAtras) { return _smFecha_(new Date(Date.now() - diasAtras * 864e5)); }
@@ -70,9 +77,11 @@ function _mkReemplazar_(nombre, marca, filas, colMarca) {
 const _mkR_ = (n, d) => { const f = Math.pow(10, d || 0); return Math.round((Number(n) || 0) * f) / f; };
 
 // ── Search Console ────────────────────────────────────────────
-function _mkGsc_(sitio, cuerpo) {
+// Por defecto filtra Chile. todosLosPaises = true solo para Mkt_Paises.
+function _mkGsc_(sitio, cuerpo, todosLosPaises) {
   const url = 'https://searchconsole.googleapis.com/webmasters/v3/sites/' + encodeURIComponent(sitio) + '/searchAnalytics/query';
-  return (_mkPedir_(url, Object.assign({ dataState: 'all', type: 'web' }, cuerpo)).rows) || [];
+  const filtro = todosLosPaises ? {} : { dimensionFilterGroups: [{ filters: [{ dimension: 'country', operator: 'equals', expression: MKT_PAIS_GSC }] }] };
+  return (_mkPedir_(url, Object.assign({ dataState: 'all', type: 'web' }, filtro, cuerpo)).rows) || [];
 }
 
 function _mkTop_(m, dim, n) {
@@ -84,9 +93,45 @@ function _mkTop_(m, dim, n) {
 }
 
 // ── Analytics 4 ───────────────────────────────────────────────
-function _mkGa4_(prop, cuerpo) {
-  return _mkPedir_('https://analyticsdata.googleapis.com/v1beta/properties/' + prop + ':runReport', cuerpo);
+// Por defecto filtra Chile. todosLosPaises = true solo para Mkt_Paises.
+function _mkGa4_(prop, cuerpo, todosLosPaises) {
+  const filtro = todosLosPaises ? {} : { dimensionFilter: { filter: { fieldName: 'countryId', stringFilter: { matchType: 'EXACT', value: MKT_PAIS_GA4 } } } };
+  return _mkPedir_('https://analyticsdata.googleapis.com/v1beta/properties/' + prop + ':runReport', Object.assign(filtro, cuerpo));
 }
+
+// Todos los países por separado (28 días vs 28 anteriores), para evaluar expansión.
+function _mkPaises_(m) {
+  const fin = _mkFecha_(3), ini = _mkFecha_(30), finA = _mkFecha_(31), iniA = _mkFecha_(58);
+  const p = {};
+  const P = k => (p[k] = p[k] || { c: 0, i: 0, ctr: 0, pos: '', ca: 0, ia: 0, s: 0, sa: 0, co: 0, ing: 0, nom: '' });
+  _mkGsc_(m.sitio, { startDate: ini, endDate: fin, dimensions: ['country'], rowLimit: 250 }, true).forEach(r => {
+    const x = P(r.keys[0].toUpperCase()); x.c = r.clicks; x.i = r.impressions; x.ctr = _mkR_(r.ctr * 100, 2); x.pos = _mkR_(r.position, 1);
+  });
+  _mkGsc_(m.sitio, { startDate: iniA, endDate: finA, dimensions: ['country'], rowLimit: 250 }, true).forEach(r => {
+    const x = P(r.keys[0].toUpperCase()); x.ca = r.clicks; x.ia = r.impressions;
+  });
+  // GA4 entrega ISO-2 (countryId) y nombre; Search Console ISO-3. Se unen por nombre en inglés vía GA4 cuando calza el ISO-3.
+  const iso3 = {};
+  const g = _mkGa4_(m.ga4, {
+    dateRanges: [{ startDate: _mkFecha_(28), endDate: _mkFecha_(1), name: 'act' }, { startDate: _mkFecha_(56), endDate: _mkFecha_(29), name: 'ant' }],
+    dimensions: [{ name: 'country' }, { name: 'countryId' }],
+    metrics: [{ name: 'sessions' }, { name: 'ecommercePurchases' }, { name: 'purchaseRevenue' }], limit: 1000
+  }, true);
+  (g.rows || []).forEach(r => {
+    const nom = r.dimensionValues[0].value, id2 = r.dimensionValues[1].value, rango = r.dimensionValues[2] ? r.dimensionValues[2].value : 'act';
+    const k = MKT_ISO2_3[id2] || id2 || nom; iso3[k] = nom;
+    const x = P(k); x.nom = nom; const v = r.metricValues.map(y => Number(y.value) || 0);
+    if (rango === 'act') { x.s += v[0]; x.co += v[1]; x.ing += v[2]; } else x.sa += v[0];
+  });
+  return Object.keys(p).map(k => { const x = p[k];
+    return [m.marca, (x.nom || k) + ' (' + k + ')', x.c, x.i, x.ctr, x.pos, x.ca, x.ia, x.s, x.sa, x.co, Math.round(x.ing)];
+  }).sort((a, b) => b[3] - a[3] || b[8] - a[8]);
+}
+// ISO-2 → ISO-3 de los países que más aparecen; el resto queda con su código ISO-2.
+const MKT_ISO2_3 = { CL: 'CHL', AR: 'ARG', PE: 'PER', MX: 'MEX', CO: 'COL', US: 'USA', ES: 'ESP', BR: 'BRA', UY: 'URY', BO: 'BOL', EC: 'ECU', VE: 'VEN',
+  PY: 'PRY', CA: 'CAN', GB: 'GBR', DE: 'DEU', FR: 'FRA', IT: 'ITA', IN: 'IND', CN: 'CHN', PH: 'PHL', AU: 'AUS', NL: 'NLD', CR: 'CRI', PA: 'PAN',
+  DO: 'DOM', GT: 'GTM', SV: 'SLV', HN: 'HND', NI: 'NIC', CU: 'CUB', PR: 'PRI', PT: 'PRT', JP: 'JPN', KR: 'KOR', ID: 'IDN', VN: 'VNM', PK: 'PAK',
+  NG: 'NGA', ZA: 'ZAF', TR: 'TUR', RU: 'RUS', IE: 'IRL', SE: 'SWE', CH: 'CHE', BE: 'BEL', IL: 'ISR', AE: 'ARE', SA: 'SAU', EG: 'EGY', MY: 'MYS', TH: 'THA', SG: 'SGP', NZ: 'NZL' };
 
 // ── Merchant Center (Merchant API) ────────────────────────────
 function _mkMerchant_(cuenta, consulta) {
@@ -165,6 +210,9 @@ function _mkMarca_(m) {
       const d = D(f); d.sc = (Number(d.sc) || 0) + (Number(p.clicks) || 0); d.si = (Number(d.si) || 0) + (Number(p.impressions) || 0);
     });
   } catch (e) { errores.push('Merchant Center: ' + e.message); }
+
+  // Todos los países por separado
+  try { _mkReemplazar_('Mkt_Paises', m.marca, _mkPaises_(m)); } catch (e) { errores.push('Países: ' + e.message); }
 
   const filas = Object.keys(dia).filter(f => f >= ini && f <= fin).sort().map(f => {
     const d = dia[f];
