@@ -86,8 +86,11 @@ function _mkGsc_(sitio, cuerpo, todosLosPaises) {
 
 function _mkTop_(m, dim, n) {
   const ini = _mkFecha_(30), fin = _mkFecha_(3), iniA = _mkFecha_(58), finA = _mkFecha_(31);
-  const act = _mkGsc_(m.sitio, { startDate: ini, endDate: fin, dimensions: [dim], rowLimit: n });
-  const ant = _mkGsc_(m.sitio, { startDate: iniA, endDate: finA, dimensions: [dim], rowLimit: 1000 });
+  // Google entrega las filas sin clics en orden alfabético: se piden todas y recién después se corta en n,
+  // primero por clics y luego por impresiones (23-dic-2026, con OK de Charly).
+  const act = _mkGsc_(m.sitio, { startDate: ini, endDate: fin, dimensions: [dim], rowLimit: 25000 })
+    .sort((x, y) => (y.clicks - x.clicks) || (y.impressions - x.impressions)).slice(0, n);
+  const ant = _mkGsc_(m.sitio, { startDate: iniA, endDate: finA, dimensions: [dim], rowLimit: 25000 });
   const mapa = {}; ant.forEach(r => { mapa[r.keys[0]] = r; });
   return act.map(r => ({ k: r.keys[0], r: r, a: mapa[r.keys[0]] }));
 }
