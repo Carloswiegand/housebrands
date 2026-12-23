@@ -4146,8 +4146,28 @@ async function gMetaMes(){
       <div style="flex:2 1 380px"><div style="display:flex;justify-content:space-between;font-size:13px"><span>Llevas <b>${clp(mtd)}</b> · ${xP(meta?mtd/meta:0,0)} de la meta</span><span>día ${dia} de ${dias}</span></div>
         <div class="mm-bar"><i style="width:${pos(mtd)}%"></i><i class="p" style="width:${pos(proy)}%"></i>${mk(beReal||bePlan,'var(--x-neg)','Equilibrio')}${mk(P&&P.ventas,'#c98a00','Pesimista')}${mk(meta,'var(--x-tx)','Neutro')}${mk(O&&O.ventas,'var(--x-pos)','Optimista')}</div>
         <div class="xleg" style="flex-wrap:wrap;gap:10px;margin-bottom:6px"><span><i style="background:var(--x-ac)"></i>vendido</span><span><i style="background:rgba(var(--x-acRGB),.25)"></i>proyección a fin de mes</span><span><i style="background:var(--x-neg)"></i>equilibrio</span><span><i style="background:#c98a00"></i>pesimista</span><span><i style="background:var(--x-tx)"></i>neutro</span><span><i style="background:var(--x-pos)"></i>optimista</span></div>
-        <div class="xsmall">A este ritmo cierras en <b>${clp(proy)}</b>: ${ok?'<span style="color:var(--x-pos)">sobre la meta neutra</span>':okBe?'<span style="color:#b37400">sobre el equilibrio pero bajo la meta neutra (faltan '+clp(meta-proy)+')</span>':'<span style="color:var(--x-neg)">bajo el punto de equilibrio: faltan '+clp(Math.max(bePlan,beReal)-proy)+'</span>'}.</div></div></div>`;
+        <div class="xsmall">A este ritmo cierras en <b>${clp(proy)}</b>: ${ok?'<span style="color:var(--x-pos)">sobre la meta neutra</span>':okBe?'<span style="color:#b37400">sobre el equilibrio pero bajo la meta neutra (faltan '+clp(meta-proy)+')</span>':'<span style="color:var(--x-neg)">bajo el punto de equilibrio: faltan '+clp(Math.max(bePlan,beReal)-proy)+'</span>'}.</div></div></div>`+(await gMetaControlHtml().catch(()=>''));
   }catch(e){el.innerHTML='<div class="xsmall">No se pudo calcular la meta: '+escH(e.message)+'</div>';}
+}
+
+// ══ CONTROL SEMANAL DE META (22-dic-2026) ══════════════════════
+// Meta como % de la venta (tope 18%) y venta por cada $1 en Meta (piso $1,9: bajo eso el anuncio pierde plata antes de los fijos).
+// Meta = recargas de la pestaña Meta_Recargas (lo cargado, no el gasto exacto); el gasto real se corrige al cierre con Business Suite.
+// Venta sin B2B, igual que la meta del mes.
+const META_TOPE=0.18,META_PISO=1.9;
+async function gMetaControlHtml(){
+  let f=[];try{f=await gCsv('/erp/api/metarec');}catch(e){return'';}
+  const rec=f.slice(1).map(c=>{const m=String(c[0]||'').match(/(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})/);return m?{fecha:m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0'),monto:+String(c[2]||'').replace(/[^\d]/g,'')||0}:null;}).filter(Boolean);
+  if(!rec.length)return'';
+  const hoy=gHoy(),d=new Date(hoy+'T12:00:00'),hace=n=>{const x=new Date(d);x.setDate(x.getDate()-n);return xIso(x);};
+  const venta=a=>DATA.filter(r=>r.vb>0&&r.fecha>=a&&r.fecha<=hoy&&String(r.canal||'').toUpperCase()!=='B2B').reduce((s,r)=>s+r.vb,0);
+  const meta=a=>rec.filter(r=>r.fecha>=a&&r.fecha<=hoy).reduce((s,r)=>s+r.monto,0);
+  const num=x=>x.toFixed(1).replace('.',',');
+  const fila=(lbl,a)=>{const v=venta(a),m=meta(a);
+    if(!m)return`<div>${lbl}: sin recargas de Meta registradas · venta ${clp(v)}</div>`;
+    const pct=v?m/v:1,x=v/m,ok1=pct<=META_TOPE,ok2=x>=META_PISO;
+    return`<div>${lbl}: Meta ${clp(m)} · venta ${clp(v)} → <b style="color:${ok1?'var(--x-pos)':'var(--x-neg)'}">${xP(pct,1)} de la venta</b> (tope ${xP(META_TOPE,0)}) · cada $1 en Meta trae <b style="color:${ok2?'var(--x-pos)':'var(--x-neg)'}">$${num(x)}</b> (piso $${num(META_PISO)})</div>`;};
+  return`<div class="xsmall" style="margin-top:12px;padding-top:10px;border-top:1px solid var(--x-grid);line-height:1.7"><div class="xk-l">Control de Meta</div>${fila('Últimos 7 días',hace(6))}${fila('Mes en curso',hoy.slice(0,7)+'-01')}<div style="opacity:.7">Meta = recargas registradas en Meta_Recargas; el gasto real se corrige al cierre con Business Suite.</div></div>`;
 }
 
 // ══ GASTO MENSUAL Y PUNTO DE EQUILIBRIO (sin sueldo) ══════════

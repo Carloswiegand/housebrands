@@ -14,7 +14,7 @@
 // Opcional: SCOUT_ROUTINE_ID (var) + SCOUT_FIRE_TOKEN (secreto) → al pedir un análisis del Scout se dispara
 // en el momento la tarea programada "Scout de productos: Amazon y análisis" (API de rutinas de Claude Code).
 
-const SHEETS = new Set(['ventas', 'pnl', 'conv', 'inv', 'imp', 'scout', 'estado', 'gastos', 'config', 'gdet', 'metas', 'prefs', 'ideas', 'seg', 'opor', 'amazon', 'solic', 'mktd', 'mktq', 'mktp', 'mktc', 'mkts', 'mkti', 'mktv', 'bench', 'contab']);
+const SHEETS = new Set(['ventas', 'pnl', 'conv', 'inv', 'imp', 'scout', 'estado', 'gastos', 'config', 'gdet', 'metas', 'prefs', 'ideas', 'seg', 'opor', 'amazon', 'solic', 'mktd', 'mktq', 'mktp', 'mktc', 'mkts', 'mkti', 'mktv', 'bench', 'contab', 'metarec']);
 const CACHE_SECONDS = 60;
 
 export default {
