@@ -2850,6 +2850,18 @@ function xProductos(){
   </div>`;
 }
 
+// Nombre, correo y comuna de los mejores clientes: se piden en vivo (Apps Script clientes_info) y solo se muestran.
+async function xClientesNombres(cods){
+  const celdas=()=>document.querySelectorAll('#view-cli [data-cli]');
+  try{
+    G.cliInfo=G.cliInfo||{};const faltan=cods.filter(c=>!G.cliInfo[c]);
+    if(faltan.length){const j=await gPost({action:'clientes_info',codigos:faltan});Object.assign(G.cliInfo,j.clientes||{});}
+    celdas().forEach(td=>{const x=G.cliInfo[td.dataset.cli];
+      if(!x){td.textContent='–';return;}
+      const linea2=[x.usuario?'@'+x.usuario:'',x.correo,x.comuna].filter(Boolean).join(' · ');
+      td.innerHTML=`<strong>${escH(x.nombre||x.usuario||'Sin nombre')}</strong>${linea2?`<br><span style="color:var(--light)">${escH(linea2)}</span>`:''}`;});
+  }catch(e){celdas().forEach(td=>{td.textContent='no disponible';td.title=e.message;});}
+}
 // ── CLIENTES ──
 function xClientes(){
   const R=xRango(),base=xBase();const todos=xPedidos(base).filter(p=>p.cli);
@@ -2870,7 +2882,7 @@ function xClientes(){
   const stack=`<div class="xstack">${mm.map(x=>`<div class="col" title="${x.m}: ${x.n} nuevos, ${x.r} recurrentes"><i style="height:${x.n/mx*100}%;background:rgba(var(--x-acRGB),.35)"></i><i style="height:${x.r/mx*100}%;background:var(--x-ac2)"></i></div>`).join('')}</div><div class="xaxis">${mm.filter((x,i)=>i%2===0).map(x=>`<span>${new Date(x.m+'-15T12:00:00').toLocaleDateString('es-CL',{month:'short',year:'2-digit'})}</span>`).join('')}</div><div class="xleg" style="margin-top:8px"><span><i style="background:rgba(var(--x-acRGB),.35)"></i>Nuevos</span><span><i style="background:var(--x-ac2)"></i>Recurrentes</span></div>`;
   // mejores clientes
   const top=Object.entries(porCli).map(([c,l])=>({c,n:l.length,v:l.reduce((a,p)=>a+p.vb,0),u:l.map(p=>p.fecha).sort().pop(),canal:[...new Set(l.map(p=>p.canal))].join(', '),marcas:[...new Set(l.map(p=>p.marca))].join(', ')})).sort((a,b)=>b.v-a.v).slice(0,15);
-  const tabla=`<div class="xtw"><table class="xt" style="min-width:620px"><thead><tr><th>Cliente</th><th class="r">Pedidos</th><th class="r">Total</th><th>Última compra</th><th>Canal</th><th>Marcas</th></tr></thead><tbody>${top.map(t=>`<tr><td style="font-family:var(--mono);font-size:12px">${escH(t.c)}</td><td class="r">${t.n}</td><td class="r">${xM(t.v)}</td><td>${t.u}</td><td>${escH(t.canal==='ML'?'MercadoLibre':t.canal)}</td><td>${escH(t.marcas)}</td></tr>`).join('')}</tbody></table></div>`;
+  const tabla=`<div class="xtw"><table class="xt" style="min-width:620px"><thead><tr><th>Cliente</th><th>Nombre</th><th class="r">Pedidos</th><th class="r">Total</th><th>Última compra</th><th>Canal</th><th>Marcas</th></tr></thead><tbody>${top.map(t=>`<tr><td style="font-family:var(--mono);font-size:12px">${escH(t.c)}</td><td data-cli="${escH(t.c)}" class="xsmall">…</td><td class="r">${t.n}</td><td class="r">${xM(t.v)}</td><td>${t.u}</td><td>${escH(t.canal==='ML'?'MercadoLibre':t.canal)}</td><td>${escH(t.marcas)}</td></tr>`).join('')}</tbody></table></div>`;
   // distribución de ticket
   const tramos=[[0,20000],[20000,30000],[30000,40000],[40000,50000],[50000,60000],[60000,80000],[80000,1e12]];
   const dist=tramos.map(([a,b])=>({l:b>=1e12?'$80 mil o más':'$'+a/1000+'–'+b/1000+' mil',n:cur.filter(p=>p.vb>=a&&p.vb<b).length}));const dm=Math.max(1,...dist.map(d=>d.n));
@@ -2883,8 +2895,9 @@ function xClientes(){
     <section class="xp"><div class="xp-h"><h2>Nuevos y recurrentes por mes</h2><span class="note">pedidos, últimos 12 meses</span></div>${stack}</section>
     <section class="xp"><div class="xp-h"><h2>Tamaño de los pedidos</h2><span class="note">pedidos del período por monto</span></div>${distH}<p class="xsmall" style="margin-top:10px">${xN(ambas)} clientes han comprado de las dos marcas.</p></section>
   </div>
-  <section class="xp"><div class="xp-h"><h2>Mejores clientes</h2><span class="note">Código anónimo: el ERP no guarda emails. El mismo código en Shopify y en el CSV es la misma persona.</span></div>${tabla}</section>
+  <section class="xp"><div class="xp-h"><h2>Mejores clientes</h2><span class="note">El nombre se consulta en vivo en Shopify y MercadoLibre y no se guarda en la planilla.</span></div>${tabla}</section>
   <p class="xfoot">Un cliente se identifica por su email (Shopify) o su usuario (ML); la misma persona en Shopify y ML cuenta como dos clientes. Si un código interno o de pruebas aparece arriba, conviene excluirlo.</p>`;
+  xClientesNombres(top.map(t=>t.c));
 }
 
 // ── CANALES Y MARKETING ──

@@ -122,7 +122,7 @@ async function ventaManual(request, env) {
 
   let body;
   try { body = await request.json(); } catch { return json({ ok: false, error: 'json inválido' }, 400); }
-  if (!['venta_manual', 'anular_manual', 'enriquecer', 'imp_set', 'sync', 'gastos_set', 'config_set', 'pnl_generar', 'gasto_add', 'gasto_del', 'pref_set', 'scout_idea_add', 'scout_idea_set', 'amazon_add', 'amazon_clasificar', 'solicitud_add', 'solicitud_set', 'mkt_sync', 'benchmark_add', 'contab_subir', 'contab_borrador'].includes(body.action)) return json({ ok: false, error: 'acción desconocida' }, 400);
+  if (!['venta_manual', 'anular_manual', 'enriquecer', 'imp_set', 'sync', 'gastos_set', 'config_set', 'pnl_generar', 'gasto_add', 'gasto_del', 'pref_set', 'scout_idea_add', 'scout_idea_set', 'amazon_add', 'amazon_clasificar', 'solicitud_add', 'solicitud_set', 'mkt_sync', 'benchmark_add', 'contab_subir', 'contab_borrador', 'clientes_info'].includes(body.action)) return json({ ok: false, error: 'acción desconocida' }, 400);
   // metas_set se quitó el 22-dic-2026: la hoja Metas solo se cambia a mano desde el editor de Apps Script,
   // después de que Charly apruebe las cifras. Ninguna pantalla de HB Control la usaba.
   const payload = { ...body, key: env.SHEETS_API_KEY, usuario: identity.email };
@@ -134,7 +134,7 @@ async function ventaManual(request, env) {
   let out;
   try { out = await r.json(); } catch { return json({ ok: false, error: 'respuesta inválida de Sheets', status: r.status }, 502); }
   if (out.ok || body.action === 'sync') {
-    const purgar = { imp_set: ['imp'], sync: ['ventas', 'inv', 'estado'], gastos_set: ['gastos'], config_set: ['config'], pnl_generar: ['pnl', 'estado'], gasto_add: ['gdet', 'gastos', 'pnl', 'estado'], gasto_del: ['gdet', 'gastos', 'pnl', 'estado'], metas_set: ['metas'], pref_set: ['prefs'], scout_idea_add: ['ideas'], scout_idea_set: ['ideas'], amazon_add: ['amazon'], amazon_clasificar: ['amazon'], solicitud_add: ['solic'], solicitud_set: ['solic'], benchmark_add: ['bench'], contab_subir: ['contab'], contab_borrador: ['contab'], mkt_sync: ['mktd', 'mktq', 'mktp', 'mktc', 'mkts', 'estado'] }[body.action] || ['ventas'];
+    const purgar = { imp_set: ['imp'], sync: ['ventas', 'inv', 'estado'], gastos_set: ['gastos'], config_set: ['config'], pnl_generar: ['pnl', 'estado'], gasto_add: ['gdet', 'gastos', 'pnl', 'estado'], gasto_del: ['gdet', 'gastos', 'pnl', 'estado'], metas_set: ['metas'], pref_set: ['prefs'], scout_idea_add: ['ideas'], scout_idea_set: ['ideas'], amazon_add: ['amazon'], amazon_clasificar: ['amazon'], solicitud_add: ['solic'], solicitud_set: ['solic'], benchmark_add: ['bench'], contab_subir: ['contab'], contab_borrador: ['contab'], clientes_info: [], mkt_sync: ['mktd', 'mktq', 'mktp', 'mktc', 'mkts', 'estado'] }[body.action] || ['ventas'];
     await Promise.all(purgar.map(s => caches.default.delete(new Request('https://cache.internal/erp/' + s))));
   }
   if (out.ok && body.action === 'solicitud_add') out.analisis = await dispararScout(env, out.id);
