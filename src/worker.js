@@ -102,13 +102,51 @@ async function catalogoPublico(tienda, ctx) {
   const cacheKey = new Request('https://cache.internal/catalogos/' + tienda.marca);
   const hit = await caches.default.match(cacheKey);
   if (hit) return respuestaCsv(await hit.text(), tienda, 'no-store');
-  const r = await fetch(tienda.url + '/products.json?limit=250', { headers: { accept: 'application/json', 'user-agent': 'HouseBrands-Catalogo/1.0 (+https://housebrands.cl)' } });
-  if (!r.ok) return json({ error: 'upstream', status: r.status }, 502);
-  const { products } = await r.json();
-  if (!Array.isArray(products) || !products.length) return json({ error: 'sin_productos' }, 502);
+  const products = await productosTienda(tienda);
+  if (!products) return json({ error: 'sin_productos' }, 502);
   const csv = catalogoCsv(products, tienda);
   ctx.waitUntil(caches.default.put(cacheKey, respuestaCsv(csv, tienda, 'public, max-age=300')));
   return respuestaCsv(csv, tienda, 'no-store');
+}
+
+// Productos publicados: primero la API pública de Shopify (Storefront, sin clave) y, si falla, /products.json,
+// que Shopify a veces rechaza según desde qué centro de Cloudflare se pide. Dos vueltas antes de rendirse.
+async function productosTienda(tienda) {
+  for (let vuelta = 0; vuelta < 2; vuelta++) {
+    for (const fuente of [productosStorefront, productosJson]) {
+      try {
+        const productos = await fuente(tienda);
+        if (productos.length) return productos;
+      } catch (e) {
+        console.warn(`catalogo ${tienda.marca}: ${fuente.name} ${e.message}`);
+      }
+    }
+  }
+  return null;
+}
+
+const AGENTE = 'HouseBrands-Catalogo/1.0 (+https://housebrands.cl)';
+
+async function productosStorefront(tienda) {
+  const query = '{products(first:100){nodes{title handle description images(first:6){nodes{url}} variants(first:50){nodes{id sku title availableForSale price{amount} image{url}}}}}}';
+  const r = await fetch(tienda.url + '/api/2026-10/graphql.json', {
+    method: 'POST', headers: { 'content-type': 'application/json', 'user-agent': AGENTE }, body: JSON.stringify({ query }),
+  });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const { data } = await r.json();
+  return data.products.nodes.map(p => ({
+    title: p.title, handle: p.handle, body_html: p.description, images: p.images.nodes.map(i => ({ src: i.url })),
+    variants: p.variants.nodes.map(v => ({
+      id: v.id.split('/').pop(), sku: v.sku, title: v.title, available: v.availableForSale, price: v.price.amount,
+      featured_image: v.image && { src: v.image.url },
+    })),
+  }));
+}
+
+async function productosJson(tienda) {
+  const r = await fetch(tienda.url + '/products.json?limit=250', { headers: { accept: 'application/json', 'user-agent': AGENTE } });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return (await r.json()).products;
 }
 
 // no-store: Cloudflare guarda los .csv hasta 4 horas en su CDN y el precio quedaría atrasado.
