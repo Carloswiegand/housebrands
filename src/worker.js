@@ -123,16 +123,15 @@ function respuestaCsv(csv, tienda, cache) {
 
 function catalogoCsv(products, tienda) {
   const columnas = ['item_id', 'title', 'description', 'url', 'brand', 'seller_name', 'image_url', 'additional_image_urls',
-    'availability', 'price', 'sale_price', 'target_countries', 'store_country', 'is_eligible_search'];
+    'availability', 'price', 'target_countries', 'store_country', 'is_eligible_search'];
   const filas = [columnas];
   for (const p of products) {
     for (const v of p.variants || []) {
-      const precio = Math.round(Number(v.price)), antes = Math.round(Number(v.compare_at_price || 0));
+      const precio = Math.round(Number(v.price)); // el que paga el cliente hoy; sin precio "antes" para que ChatGPT no lo confunda
       const fotos = (p.images || []).map(i => i.src);
       const principal = (v.featured_image && v.featured_image.src) || fotos[0];
       if (!(precio > 0) || !principal) continue;
       const unica = p.variants.length === 1;
-      const rebajado = antes > precio;
       filas.push([
         v.sku || String(v.id),
         (unica ? p.title : p.title + ' — ' + v.title).slice(0, 150),
@@ -141,7 +140,7 @@ function catalogoCsv(products, tienda) {
         tienda.marca, tienda.marca, principal,
         fotos.filter(f => f !== principal).slice(0, 5).map(f => f.replace(/,/g, '%2C')).join(','),
         v.available ? 'in_stock' : 'out_of_stock',
-        (rebajado ? antes : precio) + ' CLP', rebajado ? precio + ' CLP' : '',
+        precio + ' CLP',
         'CL', 'CL', 'true',
       ]);
     }
