@@ -102,7 +102,7 @@ async function catalogoPublico(tienda, ctx) {
   const cacheKey = new Request('https://cache.internal/catalogos/' + tienda.marca);
   const hit = await caches.default.match(cacheKey);
   if (hit) return hit;
-  const r = await fetch(tienda.url + '/products.json?limit=250', { headers: { accept: 'application/json' } });
+  const r = await fetch(tienda.url + '/products.json?limit=250', { headers: { accept: 'application/json', 'user-agent': 'HouseBrands-Catalogo/1.0 (+https://housebrands.cl)' } });
   if (!r.ok) return json({ error: 'upstream', status: r.status }, 502);
   const { products } = await r.json();
   if (!Array.isArray(products) || !products.length) return json({ error: 'sin_productos' }, 502);
