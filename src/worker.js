@@ -21,6 +21,8 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname === '/api/pedidos') return pedidosPublicos(env, ctx);
+    const cat = url.pathname.match(/^\/catalogos\/([a-z]+)\.csv$/);
+    if (cat && TIENDAS[cat[1]]) return catalogoPublico(TIENDAS[cat[1]], ctx);
     const m = url.pathname.match(/^\/erp\/api\/([a-z]+)\/?$/);
     if (m && m[1] === 'venta') return ventaManual(request, env);
     if (m) return api(m[1], request, env, ctx);
@@ -86,6 +88,64 @@ async function pedidosPublicos(env, ctx) {
   });
   if (pedidos > 0) ctx.waitUntil(caches.default.put(cacheKey, res.clone()));
   return res;
+}
+
+// Catálogo público para ChatGPT (formato de feed de OpenAI): /catalogos/montana.csv y /catalogos/memokoala.csv.
+// Se arma al momento con los productos publicados en cada tienda Shopify (precio y stock actuales).
+// Solo usa datos que ya son públicos en la tienda. Caché de 5 minutos.
+const TIENDAS = {
+  montana: { url: 'https://montanagrills.cl', marca: 'Montana' },
+  memokoala: { url: 'https://memokoala.com', marca: 'MemoKoala' },
+};
+
+async function catalogoPublico(tienda, ctx) {
+  const cacheKey = new Request('https://cache.internal/catalogos/' + tienda.marca);
+  const hit = await caches.default.match(cacheKey);
+  if (hit) return hit;
+  const r = await fetch(tienda.url + '/products.json?limit=250', { headers: { accept: 'application/json' } });
+  if (!r.ok) return json({ error: 'upstream', status: r.status }, 502);
+  const { products } = await r.json();
+  if (!Array.isArray(products) || !products.length) return json({ error: 'sin_productos' }, 502);
+  const res = new Response(catalogoCsv(products, tienda), {
+    headers: { 'content-type': 'text/csv; charset=utf-8', 'cache-control': 'public, max-age=300' },
+  });
+  ctx.waitUntil(caches.default.put(cacheKey, res.clone()));
+  return res;
+}
+
+function catalogoCsv(products, tienda) {
+  const columnas = ['item_id', 'title', 'description', 'url', 'brand', 'seller_name', 'image_url', 'additional_image_urls',
+    'availability', 'price', 'sale_price', 'target_countries', 'store_country', 'is_eligible_search'];
+  const filas = [columnas];
+  for (const p of products) {
+    for (const v of p.variants || []) {
+      const precio = Math.round(Number(v.price)), antes = Math.round(Number(v.compare_at_price || 0));
+      const fotos = (p.images || []).map(i => i.src);
+      const principal = (v.featured_image && v.featured_image.src) || fotos[0];
+      if (!(precio > 0) || !principal) continue;
+      const unica = p.variants.length === 1;
+      const rebajado = antes > precio;
+      filas.push([
+        v.sku || String(v.id),
+        (unica ? p.title : p.title + ' — ' + v.title).slice(0, 150),
+        textoPlano(p.body_html).slice(0, 5000) || p.title,
+        tienda.url + '/products/' + p.handle + (unica ? '' : '?variant=' + v.id),
+        tienda.marca, tienda.marca, principal,
+        fotos.filter(f => f !== principal).slice(0, 5).map(f => f.replace(/,/g, '%2C')).join(','),
+        v.available ? 'in_stock' : 'out_of_stock',
+        (rebajado ? antes : precio) + ' CLP', rebajado ? precio + ' CLP' : '',
+        'CL', 'CL', 'true',
+      ]);
+    }
+  }
+  return filas.map(f => f.map(c => '"' + String(c).replace(/"/g, '""') + '"').join(',')).join('\n') + '\n';
+}
+
+function textoPlano(html) {
+  const entidades = { amp: '&', lt: '<', gt: '>', quot: '"', nbsp: ' ' };
+  return String(html || '').replace(/<(style|script)[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' ')
+    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&(amp|lt|gt|quot|nbsp);/g, (_, e) => entidades[e])
+    .replace(/\s+/g, ' ').trim();
 }
 
 function csvLinea(line) {
