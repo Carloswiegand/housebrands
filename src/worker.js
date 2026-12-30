@@ -26,9 +26,40 @@ export default {
     const m = url.pathname.match(/^\/erp\/api\/([a-z]+)\/?$/);
     if (m && m[1] === 'venta') return ventaManual(request, env);
     if (m) return api(m[1], request, env, ctx);
+    if (/^\/(erp\/)?grillas(\/|$)/.test(url.pathname)) return grillas(url, request, env);
     return env.ASSETS.fetch(request);
   },
 };
+
+// Grilla de contenido: usa el mismo ingreso del ERP. /grillas redirige a /erp/grillas/ y los archivos de
+// public/grillas solo se entregan con un token válido de Cloudflare Access.
+async function grillas(url, request, env) {
+  const resto = url.pathname.replace(/^\/(erp\/)?grillas\/?/, '');
+  if (!url.pathname.startsWith('/erp/grillas/')) return Response.redirect(`${url.origin}/erp/grillas/${resto}`, 302);
+  if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('Método no permitido', { status: 405 });
+  const identity = env.ACCESS_TEAM_DOMAIN && env.ACCESS_AUD && env.ALLOWED_EMAILS ? await verifyAccess(request, env).catch(() => null) : null;
+  if (!identity) {
+    return new Response('<!doctype html><meta charset="utf-8"><p>Entra primero a <a href="/erp">HB Control</a> y vuelve a abrir esta página.</p>', {
+      status: 403, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' },
+    });
+  }
+  const r = await env.ASSETS.fetch(new Request(`${url.origin}/grillas/${resto}`));
+  const h = new Headers(r.headers);
+  h.set('cache-control', /^media\//.test(resto) ? 'private, max-age=3600' : 'private, no-cache');
+  if (r.status !== 200 || !/\.mp4$/.test(resto)) return new Response(r.body, { status: r.status, headers: h });
+  // Video: el iPhone exige respuestas por rango.
+  const datos = await r.arrayBuffer();
+  h.set('accept-ranges', 'bytes');
+  h.delete('content-length');
+  const m = (request.headers.get('range') || '').match(/^bytes=(\d*)-(\d*)$/);
+  if (!m || (!m[1] && !m[2])) return new Response(datos, { headers: h });
+  const total = datos.byteLength;
+  const ini = m[1] ? Number(m[1]) : Math.max(0, total - Number(m[2]));
+  const fin = m[1] && m[2] ? Math.min(Number(m[2]), total - 1) : total - 1;
+  if (ini > fin) return new Response(null, { status: 416, headers: { 'content-range': `bytes */${total}` } });
+  h.set('content-range', `bytes ${ini}-${fin}/${total}`);
+  return new Response(datos.slice(ini, fin + 1), { status: 206, headers: h });
+}
 
 async function api(sheet, request, env, ctx) {
   if (!SHEETS.has(sheet)) return json({ error: 'not_found' }, 404);
