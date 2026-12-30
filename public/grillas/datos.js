@@ -1,6 +1,6 @@
 // Grilla de contenido. Única fuente de la página /erp/grillas: editar aquí y subir a main.
 // m: mont|memo · red: ig|tt · e: programado|listo|aprobar|armar|confirmar|idea · dep: depende de algo externo
-const ACTUALIZADO='2026-12-30T16:37';
+const ACTUALIZADO='2026-12-30T16:55';
 const PIEZAS=[
   {"m": "mont", "red": "ig", "f": "2026-12-30", "h": "19:00", "tipo": "Reel", "t": "Vista al mar y un cuchillo que no corta ni un tomate", "e": "programado", "v": "mt-tomate.mp4", "img": ["mt-tomate.webp"], "nota": "Video de The Link It. Lo programaste en Business Suite."},
   {"m": "mont", "red": "tt", "f": "2026-12-30", "h": "19:00", "tipo": "Video", "t": "Vista al mar y un cuchillo que no corta ni un tomate", "e": "programado", "v": "mt-tomate.mp4", "img": ["mt-tomate.webp"], "txt": "Vista al mar, piscina, terraza… y un cuchillo que no corta ni un tomate. 🍅 Este verano, lleva el tuyo. Etiqueta al que siempre cocina en la casa de la playa. montanagrills.cl #Montana #Cuchillos #Asado #Verano #Chile"},
