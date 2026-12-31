@@ -481,10 +481,13 @@ function _descuentoLinea_(li) {
 // Diciembre 2026: revisar (no escribe) y aplicar (escribe). Pedido por Charly el 31-dic-2026, solo diciembre.
 function revisarDescuentosDic26() { return corregirDescuentosShopify('2026-12-01', false); }
 function aplicarDescuentosDic26() { return corregirDescuentosShopify('2026-12-01', true); }
+// Noviembre 2026: pedido por Charly el 31-dic-2026.
+function revisarDescuentosNov26() { return corregirDescuentosShopify('2026-11-01', false, '2026-11-30'); }
+function aplicarDescuentosNov26() { return corregirDescuentosShopify('2026-11-01', true, '2026-11-30'); }
 
 // Corrige las ventas Shopify ya registradas desde una fecha que entraron sin el descuento del código.
 // Toca Precio Total, Cargo MP, Descuento $, Ingreso Neto, Margen $ y Margen %. No cambia envío ni costos.
-function corregirDescuentosShopify(desde, aplicar) {
+function corregirDescuentosShopify(desde, aplicar, hasta) {
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(60000)) throw new Error('hay una sincronización en curso');
   try {
@@ -507,9 +510,10 @@ function corregirDescuentosShopify(desde, aplicar) {
     datos.forEach((r, i) => {
       if (r[5] !== 'Shopify' || r[25] !== 'Shopify_API') return;
       const f = r[0] instanceof Date ? Utilities.formatDate(r[0], 'America/Santiago', 'yyyy-MM-dd') : String(r[0]).slice(0, 10);
-      if (f < desde) return;
+      if (f < desde || (hasta && f > hasta)) return;
       const x = real[r[6] + '|' + String(r[7]).trim()];
-      if (!x || !(x.d > 0) || num(r[15]) === x.d) return;
+      if (!x) { lineas.push('SIN DATO fila ' + (i + 2) + ' ' + r[6] + ' ' + r[7] + ' cód ' + r[14]); return; }
+      if (!(x.d > 0) || num(r[15]) === x.d) return;
       if (num(r[11]) !== x.bruto) { lineas.push('OMITIDA fila ' + (i + 2) + ' ' + r[6] + ': precio ' + num(r[11]) + ' distinto de ' + x.bruto); return; }
       const bruto = x.bruto - x.d, cargo = Math.round(bruto * TASA_MP), margen = bruto - num(r[18]) * IVA;
       if (aplicar) {
