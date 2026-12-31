@@ -482,8 +482,8 @@ function _descuentoLinea_(li) {
 function revisarDescuentosDic26() { return corregirDescuentosShopify('2026-12-01', false); }
 function aplicarDescuentosDic26() { return corregirDescuentosShopify('2026-12-01', true); }
 // Noviembre 2026: pedido por Charly el 31-dic-2026.
-function revisarDescuentosNov26() { return corregirDescuentosShopify('2026-11-01', false, '2026-11-30', ['#1440']); }   // #1440: descuento sin código, espera OK aparte
-function aplicarDescuentosNov26() { return corregirDescuentosShopify('2026-11-01', true, '2026-11-30', ['#1440']); }
+function revisarDescuentosNov26() { return corregirDescuentosShopify('2026-11-01', false, '2026-11-30'); }
+function aplicarDescuentosNov26() { return corregirDescuentosShopify('2026-11-01', true, '2026-11-30'); }
 
 // Corrige las ventas Shopify ya registradas desde una fecha que entraron sin el descuento del código.
 // Toca Precio Total, Cargo MP, Descuento $, Ingreso Neto, Margen $ y Margen %. No cambia envío ni costos.
