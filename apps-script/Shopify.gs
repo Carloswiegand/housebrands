@@ -127,7 +127,7 @@ function _syncTienda_(t) {
         const qty = Number(li.quantity) || 1;
         const precioUnit = _monto_(li.originalUnitPriceSet);
         const precioTotal = precioUnit * qty;
-        const descuento = _monto_(li.totalDiscountSet);
+        const descuento = _descuentoLinea_(li);   // incluye los códigos aplicados al pedido completo
         const precioBruto = precioTotal - descuento;
         const costoUnit = COSTOS_SKU[sku] || 0;
         const costoTotal = costoUnit * qty;
@@ -203,7 +203,7 @@ function _shopifyPedidos_(t, token, dias) {
     'totalShippingPriceSet{shopMoney{amount}} currentShippingPriceSet{shopMoney{amount}} billingAddress{city province countryCodeV2} shippingAddress{city province provinceCode countryCodeV2} ' +
     'email sourceName paymentGatewayNames shippingLine{title} ' +
     'customerJourneySummary{ready customerOrderIndex firstVisit{source utmParameters{source medium campaign}} lastVisit{source utmParameters{source medium campaign}}} ' +
-    'lineItems(first:50){nodes{sku name vendor quantity originalUnitPriceSet{shopMoney{amount}} totalDiscountSet{shopMoney{amount}}}}}}}';
+    'lineItems(first:50){nodes{sku name vendor quantity originalUnitPriceSet{shopMoney{amount}} totalDiscountSet{shopMoney{amount}} discountAllocations{allocatedAmountSet{shopMoney{amount}}}}}}}}';
   const out = [];
   let cursor = null;
   for (let page = 0; page < 50; page++) {
@@ -469,6 +469,64 @@ function corregirEnviosShopify(dias) {
   const msg = 'Envío Shopify corregido en ' + filas + ' filas: $' + antes + ' → $' + despues + ' (últimos ' + dias + ' días)';
   console.log(msg);
   return msg;
+}
+
+// Descuento real de una línea. totalDiscountSet no trae los descuentos del pedido completo
+// (PRIMERACOMPRA, CARRITO10…); discountAllocations sí, ya repartidos por producto (31-dic-2026).
+function _descuentoLinea_(li) {
+  const asignado = (li.discountAllocations || []).reduce((s, d) => s + _monto_(d.allocatedAmountSet), 0);
+  return Math.max(asignado, _monto_(li.totalDiscountSet));
+}
+
+// Diciembre 2026: revisar (no escribe) y aplicar (escribe). Pedido por Charly el 31-dic-2026, solo diciembre.
+function revisarDescuentosDic26() { return corregirDescuentosShopify('2026-12-01', false); }
+function aplicarDescuentosDic26() { return corregirDescuentosShopify('2026-12-01', true); }
+
+// Corrige las ventas Shopify ya registradas desde una fecha que entraron sin el descuento del código.
+// Toca Precio Total, Cargo MP, Descuento $, Ingreso Neto, Margen $ y Margen %. No cambia envío ni costos.
+function corregirDescuentosShopify(desde, aplicar) {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(60000)) throw new Error('hay una sincronización en curso');
+  try {
+    const dias = Math.ceil((Date.now() - new Date(desde + 'T00:00:00-03:00').getTime()) / 864e5) + 2;
+    const real = {};
+    SHOPIFY_TIENDAS.forEach(t => {
+      const token = _shopifyToken_(t);
+      if (!token) throw new Error(t.nombre + ': sin credenciales');
+      _shopifyPedidos_(t, token, dias).forEach(o => (o.lineItems.nodes || []).forEach(li => {
+        const k = o.name + '|' + String(li.sku || '').trim();
+        if (!(k in real)) real[k] = { d: _descuentoLinea_(li), bruto: _monto_(li.originalUnitPriceSet) * (Number(li.quantity) || 1) };
+      }));
+    });
+    const hojaV = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(H_VENTAS);
+    const n = hojaV.getLastRow() - 1;
+    const datos = hojaV.getRange(2, 1, n, 26).getValues();
+    const num = v => typeof v === 'number' ? v : Number(String(v).replace(/[^\d-]/g, '')) || 0;
+    const lineas = [], pedidos = {};
+    let total = 0;
+    datos.forEach((r, i) => {
+      if (r[5] !== 'Shopify' || r[25] !== 'Shopify_API') return;
+      const f = r[0] instanceof Date ? Utilities.formatDate(r[0], 'America/Santiago', 'yyyy-MM-dd') : String(r[0]).slice(0, 10);
+      if (f < desde) return;
+      const x = real[r[6] + '|' + String(r[7]).trim()];
+      if (!x || !(x.d > 0) || num(r[15]) === x.d) return;
+      if (num(r[11]) !== x.bruto) { lineas.push('OMITIDA fila ' + (i + 2) + ' ' + r[6] + ': precio ' + num(r[11]) + ' distinto de ' + x.bruto); return; }
+      const bruto = x.bruto - x.d, cargo = Math.round(bruto * TASA_MP), margen = bruto - num(r[18]) * IVA;
+      if (aplicar) {
+        hojaV.getRange(i + 2, 12).setValue(bruto);
+        hojaV.getRange(i + 2, 14).setValue(cargo);
+        hojaV.getRange(i + 2, 16, 1, 2).setValues([[x.d, bruto - cargo]]);
+        hojaV.getRange(i + 2, 20, 1, 2).setValues([[margen, bruto > 0 ? Math.round(margen / bruto * 10000) / 100 : 0]]);
+      }
+      total += x.d; pedidos[r[6]] = true;
+      lineas.push('fila ' + (i + 2) + ' ' + r[6] + ' ' + r[7] + ': ' + x.bruto + ' - ' + x.d + ' = ' + bruto);
+    });
+    const msg = (aplicar ? 'APLICADO' : 'SOLO REVISIÓN') + ': ' + Object.keys(pedidos).length + ' pedidos, descuento total $' + total;
+    console.log(lineas.join('\n') + '\n' + msg);
+    return msg;
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function _monto_(set) {
