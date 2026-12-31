@@ -2585,13 +2585,15 @@ function xAplicar(){
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&XP)xCerrar();});
 document.addEventListener('mousedown',e=>{const p=document.getElementById('xs-pop');if(p&&!p.contains(e.target)&&!e.target.closest('.xs-dbtn'))xCerrar();});
 
+// Lo que pagó el cliente: venta (ya sin códigos de descuento) + envío cobrado (31-dic-2026, pedido de Charly).
+const xCob=r=>r.vb+(r.envioCobradoSH||0);
 function xBase(){return DATA.filter(r=>r.vb>0&&(!XF.marca||r.marca===XF.marca)&&(!XF.canal||r.canal===XF.canal));}
 function xEn(rows,a,b){return rows.filter(r=>r.fecha>=a&&r.fecha<=b);}
 function xPedidos(rows){const o={};rows.forEach(r=>{const k=r.canal+'|'+r.orden;if(!o[k])o[k]={k,canal:r.canal,fecha:r.fecha,hora:r.hora,cli:r.cli,vb:0,mb:0,u:0,skus:new Set(),reg:xReg(r),ciudad:r.ciudad,fuente:r.fuente,camp:r.camp,rec:r.rec,pago:r.pago,desp:r.desp,ncomp:r.ncomp,marca:r.marca,cupon:r.cupon||''};const x=o[k];x.vb+=r.vb;x.mb+=r.mb;x.u+=r.qty;x.skus.add(r.sku);});return Object.values(o);}
 function xTot(rows){const p=xPedidos(rows);const vb=rows.reduce((s,r)=>s+r.vb,0),mb=rows.reduce((s,r)=>s+r.mb,0);
   const com=rows.reduce((s,r)=>s+(r.canal==='Shopify'||r.canal==='ML'||r.canal==='HigoKids'?r.cargoMP:0),0);
-  const envML=rows.reduce((s,r)=>s+(r.canal==='ML'?r.envio:0),0),flex=rows.reduce((s,r)=>s+(r.canal==='ML'?r.descto:0),0);
-  return{vb,mb,u:rows.reduce((s,r)=>s+r.qty,0),ped:p.length,tk:p.length?vb/p.length:0,mg:vb?mb/vb:0,contrib:mb-com-envML+flex,com,envML,flex};}
+  const envSH=rows.reduce((s,r)=>s+(r.envioCobradoSH||0),0),envML=rows.reduce((s,r)=>s+(r.canal==='ML'?r.envio:0),0),flex=rows.reduce((s,r)=>s+(r.canal==='ML'?r.descto:0),0);
+  return{vb,envSH,tot:vb+envSH,mb,u:rows.reduce((s,r)=>s+r.qty,0),ped:p.length,tk:p.length?vb/p.length:0,mg:vb?mb/vb:0,contrib:mb-com-envML+flex,com,envML,flex};}
 function xDelta(c,p,inv){if(p===null||p===undefined||!isFinite(p)||p===0)return'<span class="xd eq">sin comparación</span>';const d=c/p-1;const up=inv?d<0:d>0;return`<span class="xd ${Math.abs(d)<0.005?'eq':up?'up':'dn'}">${d>0?'+':''}${xP(d,0)}</span>`;}
 function xHb(lbl,v,max,txt,color,ancho){return`<div class="xhb${ancho?' w':''}"><span class="lbl" title="${escH(lbl)}">${escH(lbl)}</span><div class="t"><div class="f" style="width:${Math.max(2,Math.round(v/(max||1)*100))}%${color?';background:'+color:''}"></div></div><span class="v">${txt}</span></div>`;}
 function xGrupo(rows,key){const o={};rows.forEach(r=>{const k=key(r);if(k===null||k===undefined||k==='')return;(o[k]=o[k]||[]).push(r);});return o;}
@@ -2734,7 +2736,7 @@ async function xObjetivos(){
   }else conv=objAnillo('Conversión tienda',0,null).replace('sin meta cargada','elige un período dentro de un mes');
   const pct=v=>Math.round(v*100)+'%';
   el.innerHTML=`<div class="xp-h"><h2>Objetivos</h2><span class="note">${(()=>{const B=objBase(R.b.slice(0,7));return B?(B.manual?'metas cargadas a mano':'meta neutra del flujo de caja'+(XF.marca||XF.canal?' · '+xP(objShare().sh,0)+' según ventas de 90 días':''))+' · ':'';})()}${fin<R.b?'prorrateada hasta hoy':'prorrateada al período'}${full&&fin<R.b?' · período completo '+clp(full):''} · <a href="#" onclick="OBJ_EDIT=true;xObjetivos();return false">Editar metas</a></span></div>
-  <div class="xo">${objAnillo('Ventas',T.vb,mV,clp)}${objAnillo('Margen bruto',T.mb,mM,clp)}${objAnillo('Pedidos',T.ped,mP,xN)}${objAnillo('Ticket promedio',T.tk,mTk,clp,'meta = ventas ÷ pedidos')}${conv}</div>
+  <div class="xo">${objAnillo('Ventas',T.tot,mV,clp,T.envSH?'incluye envíos cobrados':'')}${objAnillo('Margen bruto',T.mb,mM,clp)}${objAnillo('Pedidos',T.ped,mP,xN)}${objAnillo('Ticket promedio',T.tk,mTk,clp,'meta = ventas ÷ pedidos')}${conv}</div>
   ${mV?'':'<p class="xsmall" style="margin-top:8px">Falta la meta neutra de este mes en el flujo de caja (hoja Metas).</p>'}`;
 }
 function objForm(ym){
@@ -2756,11 +2758,11 @@ function xResumen(){
   const cli=xPedidos(cur).filter(p=>p.cli);const nuevos=cli.filter(p=>+p.ncomp===1).length,recur=cli.filter(p=>+p.ncomp>1).length;
   const k=(l,v,d,sub)=>`<article class="xp glass"><div class="xk-l">${l}</div><div class="xk-v">${v}</div><div class="xk-f">${d}<span>${sub}</span></div></article>`;
   const kp=[
-    k('Ventas',clp(T.vb),xDelta(T.vb,P&&P.vb),P?'vs '+clp(P.vb):''),
+    k('Ventas',clp(T.tot),xDelta(T.tot,P&&P.tot),(P?'vs '+clp(P.tot):'')+(T.envSH?(P?' · ':'')+'productos '+clp(T.vb)+' + envíos cobrados '+clp(T.envSH):'')),
     k('Margen bruto',clp(T.mb),xDelta(T.mb,P&&P.mb),xP(T.mg)+' de las ventas'+(P?' (antes '+xP(P.mg)+')':'')),
     k('Después de comisiones y envíos',clp(T.contrib),xDelta(T.contrib,P&&P.contrib),(P?'vs '+clp(P.contrib)+' · ':'')+'comisiones '+clp(T.com)+(T.envML?' · envío ML '+clp(T.envML):'')),
     k('Pedidos',xN(T.ped),xDelta(T.ped,P&&P.ped),(P?'vs '+xN(P.ped)+' · ':'')+xN(T.u)+' unidades'),
-    k('Ticket promedio',clp(T.tk),xDelta(T.tk,P&&P.tk),P?'vs '+clp(P.tk):''),
+    k('Ticket promedio',clp(T.tk),xDelta(T.tk,P&&P.tk),(P?'vs '+clp(P.tk)+' · ':'')+'sin envíos'),
     k('Clientes',cli.length?xN(nuevos+recur):'–',`<span class="xd eq">${cli.length?xP(recur/(nuevos+recur||1),0):'–'} recurrentes</span>`,cli.length?xN(nuevos)+' nuevos':'sin dato de cliente')
   ].join('');
   const al=xAlertas();
@@ -3263,8 +3265,8 @@ const canalNom=c=>c==='ML'?'MercadoLibre':c;
 function gPedidosVentas(){
   const [desde,hasta]=G.ventPer==='custom'&&G.ventA&&G.ventB?[G.ventA<=G.ventB?G.ventA:G.ventB,G.ventA<=G.ventB?G.ventB:G.ventA]:xPreset(G.ventPer);
   const o={};
-  DATA.filter(r=>r.vb>0&&r.fecha>=desde&&r.fecha<=hasta).forEach(r=>{const k=r.canal+'|'+r.orden;const x=o[k]||(o[k]={k,canal:r.canal,orden:r.orden,fecha:r.fecha,hora:r.hora,marca:r.marca,cli:r.cli,cliente:r.cliente,ciudad:r.ciudad,reg:xReg(r),pago:r.pago,desp:r.desp,ncomp:r.ncomp,fuente:r.fuente,camp:r.camp,rec:r.rec,manual:r.manual,vb:0,mb:0,com:0,env:0,flex:0,lin:[]});
-    x.vb+=r.vb;x.mb+=r.mb;x.com+=r.cargoMP;x.env+=r.envio;x.flex+=r.canal==='ML'?r.descto:0;x.lin.push(r);});
+  DATA.filter(r=>r.vb>0&&r.fecha>=desde&&r.fecha<=hasta).forEach(r=>{const k=r.canal+'|'+r.orden;const x=o[k]||(o[k]={k,canal:r.canal,orden:r.orden,fecha:r.fecha,hora:r.hora,marca:r.marca,cli:r.cli,cliente:r.cliente,ciudad:r.ciudad,reg:xReg(r),pago:r.pago,desp:r.desp,ncomp:r.ncomp,fuente:r.fuente,camp:r.camp,rec:r.rec,manual:r.manual,vb:0,mb:0,com:0,env:0,cobEnv:0,flex:0,lin:[]});
+    x.vb+=r.vb;x.mb+=r.mb;x.com+=r.cargoMP;x.env+=r.envio;x.cobEnv+=r.envioCobradoSH||0;x.flex+=r.canal==='ML'?r.descto:0;x.lin.push(r);});
   let L=Object.values(o);
   if(G.ventCanal)L=L.filter(p=>p.canal===G.ventCanal);
   const q=xNorm(G.ventQ);
@@ -3274,19 +3276,22 @@ function gPedidosVentas(){
 function xVentasG(){
   const el=document.getElementById('view-ventas');
   const L=gPedidosVentas();
-  const vb=L.reduce((s,p)=>s+p.vb,0),mb=L.reduce((s,p)=>s+p.mb,0);
+  const vb=L.reduce((s,p)=>s+p.vb,0),mb=L.reduce((s,p)=>s+p.mb,0),cobE=L.reduce((s,p)=>s+p.cobEnv,0);
   const canales=[...new Set(DATA.map(r=>r.canal))].sort();
   const sel=L.find(p=>p.k===G.ventSel);
   const lim=G.ventLim||100;const filas=L.slice(0,lim).map(p=>`<tr class="clk${G.ventSel===p.k?' sel':''}" data-k="${escH(p.k)}" onclick="G.ventSel=this.dataset.k;xVentasG()"><td><b>${escH(p.orden)}</b></td><td>${xFmt(p.fecha,false)}${p.hora?' · '+escH(p.hora.slice(0,5)):''}</td>
     <td><span class="xtag ${CANAL_TAG[p.canal]||'n'}">${escH(canalNom(p.canal))}${p.canal==='Shopify'?' '+(p.marca==='MemoKoala'?'MK':'MT'):''}</span></td>
     <td>${escH(p.cliente||p.cli||'–')}${+p.ncomp>1?`<div class="sk">${p.ncomp}ª compra</div>`:''}</td><td>${p.lin.map(l=>escH(l.prod||l.sku)+' ×'+l.qty).join('<br>')}</td>
-    <td class="r">${clp(p.vb)}</td><td class="r">${clp(p.mb)} · ${xP(p.vb?p.mb/p.vb:0,0)}</td><td>${escH([p.ciudad,p.reg].filter(Boolean).join(', ')||'–')}</td><td>${escH(X_PAGO[p.pago]||p.pago||'–')}${p.desp?`<div class="sk">${escH(p.desp)}</div>`:''}</td></tr>`).join('');
+    <td class="r">${clp(p.vb+p.cobEnv)}${p.cobEnv?`<div class="sk">incluye envío ${clp(p.cobEnv)}</div>`:''}</td><td class="r">${clp(p.mb)} · ${xP(p.vb?p.mb/p.vb:0,0)}</td><td>${escH([p.ciudad,p.reg].filter(Boolean).join(', ')||'–')}</td><td>${escH(X_PAGO[p.pago]||p.pago||'–')}${p.desp?`<div class="sk">${escH(p.desp)}</div>`:''}</td></tr>`).join('');
   let det='';
   if(sel){
     const lin=sel.lin.map(l=>`<tr><td>${escH(l.prod||l.sku)} (${escH(l.sku)}) × ${l.qty}</td><td class="r">${clp(l.vb)}</td></tr>`).join('');
     const costo=sel.lin.reduce((s,l)=>s+l.costoTotal,0);
+    const dsc=sel.canal==='Shopify'?sel.lin.reduce((s,l)=>s+(l.descto||0),0):0;
     det=`<section class="xp" style="flex:1 1 340px;max-width:460px;position:sticky;top:18px"><div class="xp-h"><h2>${escH(sel.orden)} · ${escH(canalNom(sel.canal))}</h2><span class="note">${gF(sel.fecha)}</span></div>
       <table class="xt"><tbody>${lin}
+      ${dsc?`<tr><td class="xsmall" colspan="2">Precios ya con el descuento${sel.lin.find(l=>l.cupon)?' '+escH(sel.lin.find(l=>l.cupon).cupon):''} de ${clp(dsc)}</td></tr>`:''}
+      ${sel.cobEnv?`<tr><td>Envío cobrado al cliente</td><td class="r">${clp(sel.cobEnv)}</td></tr><tr class="tot"><td>Total pagado por el cliente</td><td class="r">${clp(sel.vb+sel.cobEnv)}</td></tr>`:''}
       <tr><td>Costo (${xN(costo)} × 1,19)</td><td class="r">−${clp(costo*IVA)}</td></tr>
       <tr class="tot"><td>Margen bruto</td><td class="r">${clp(sel.mb)} · ${xP(sel.vb?sel.mb/sel.vb:0)}</td></tr>
       ${sel.com?`<tr><td>Comisión ${sel.canal==='ML'?'MercadoLibre':sel.canal==='Shopify'?'Mercado Pago':'del canal'}</td><td class="r">−${clp(sel.com)}</td></tr>`:''}
@@ -3307,9 +3312,9 @@ function xVentasG(){
     <div style="display:flex;gap:28px;flex-wrap:wrap;margin:16px 0 6px">
       <div><div class="xsmall">Período</div><div class="xbig" style="font-size:20px">${(()=>{const r=G.ventPer==='custom'&&G.ventA&&G.ventB?[G.ventA,G.ventB].sort():xPreset(G.ventPer);return xFmtR(r[0],r[1]);})()}</div></div>
       <div><div class="xsmall">Pedidos</div><div class="xbig" style="font-size:20px">${xN(L.length)}</div></div>
-      <div><div class="xsmall">Ventas</div><div class="xbig" style="font-size:20px">${clp(vb)}</div></div>
+      <div><div class="xsmall">Ventas</div><div class="xbig" style="font-size:20px">${clp(vb+cobE)}</div>${cobE?`<div class="xsmall">productos ${clp(vb)} + envíos cobrados ${clp(cobE)}</div>`:''}</div>
       <div><div class="xsmall">Margen bruto</div><div class="xbig" style="font-size:20px">${clp(mb)} · ${xP(vb?mb/vb:0)}</div></div>
-      <div><div class="xsmall">Ticket promedio</div><div class="xbig" style="font-size:20px">${clp(L.length?vb/L.length:0)}</div></div>
+      <div><div class="xsmall">Ticket promedio (sin envíos)</div><div class="xbig" style="font-size:20px">${clp(L.length?vb/L.length:0)}</div></div>
     </div>
     <div class="xtw"><table class="xt" style="min-width:980px"><thead><tr><th>Pedido</th><th>Fecha</th><th>Canal</th><th>Cliente</th><th>Productos</th><th class="r">Total</th><th class="r">Margen</th><th>Destino</th><th>Pago / despacho</th></tr></thead><tbody>${filas||'<tr><td colspan="9" class="xempty">Sin pedidos para este filtro</td></tr>'}</tbody></table></div>
     ${L.length>lim?`<div style="margin-top:10px;display:flex;gap:10px;align-items:center"><button type="button" class="xbtn" onclick="G.ventLim=(G.ventLim||100)+200;xVentasG()">Mostrar más</button><span class="xsmall">${xN(lim)} de ${xN(L.length)} pedidos</span></div>`:''}
@@ -3318,8 +3323,8 @@ function xVentasG(){
 }
 function gExportVentas(){
   const L=gPedidosVentas();const esc=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
-  const rows=[['Pedido','Fecha','Hora','Canal','Marca','Cliente','SKU','Producto','Cantidad','Total','Costo','Margen','Comuna','Región','Pago','Despacho']];
-  L.forEach(p=>p.lin.forEach(l=>rows.push([p.orden,p.fecha,p.hora,canalNom(p.canal),l.marca,p.cliente||p.cli,l.sku,l.prod,l.qty,l.vb,l.costoTotal,Math.round(l.mb),p.ciudad,p.reg,p.pago,p.desp])));
+  const rows=[['Pedido','Fecha','Hora','Canal','Marca','Cliente','SKU','Producto','Cantidad','Venta producto','Envío cobrado','Total','Costo','Margen','Comuna','Región','Pago','Despacho']];
+  L.forEach(p=>p.lin.forEach(l=>rows.push([p.orden,p.fecha,p.hora,canalNom(p.canal),l.marca,p.cliente||p.cli,l.sku,l.prod,l.qty,l.vb,l.envioCobradoSH||0,xCob(l),l.costoTotal,Math.round(l.mb),p.ciudad,p.reg,p.pago,p.desp])));
   const b=new Blob(['﻿'+rows.map(r=>r.map(esc).join(';')).join('\n')],{type:'text/csv;charset=utf-8'});
   const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='ventas_'+gHoy()+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
 }
@@ -3348,8 +3353,8 @@ async function xPnlG(){
   const wl=segs.map(([l,val],k)=>`<div><b>${k===0||k===2||k===segs.length-1?'':'−'}${clp(ab(val))}</b>${l}${k>0?' '+pct(ab(val)):''}</div>`).join('');
   const d=(a,b,inv)=>P?xDelta(a,b,inv):'';
   const fila=(t,cls,lbl)=>{const r=fr(t);if(!r)return'';const a=r.mv[i]||0,b=pi!==undefined?(r.mv[pi]||0):null;return`<tr class="${cls||''}"><td>${escH(lbl||r.concepto)}</td><td class="r">${b===null?'–':clp(b)}</td><td class="r">${clp(a)}</td><td class="r">${C.venta?xP(ab(a)/C.venta):'–'}</td></tr>`;};
-  const tabla=[['VENTA BRUTA TOTAL','grp','Venta bruta'],['Venta Bruta MemoKoala','ind','MemoKoala'],['Venta Bruta Montana','ind','Montana'],['MARGEN BRUTO TOTAL','grp','Margen bruto'],
-    ['TOTAL ENVÍOS','grp','Envíos (neto)'],['ABEE — Envíos','ind'],['ML Colecta','ind'],['ML FLEX','ind'],['Envío cobrado','ind'],
+  const tabla=[['VENTA BRUTA TOTAL','grp','Venta bruta'],['Venta Bruta MemoKoala','ind','MemoKoala'],['Venta Bruta Montana','ind','Montana'],['Envíos cobrados a clientes','grp','Envíos cobrados a clientes'],['INGRESO TOTAL','grp','Ingreso total'],['MARGEN BRUTO TOTAL','grp','Margen bruto'],
+    ['TOTAL ENVÍOS','grp','Envíos (neto)'],['ABEE — Envíos','ind'],['ML Colecta','ind'],['ML FLEX','ind'],['Envío cobrado','ind','Envío cobrado a clientes (cubre parte del costo)'],
     ['TOTAL FULFILLMENT','grp','Bodegaje y fulfillment'],['ABEE — Fulfillment','ind'],
     ['TOTAL COMISIONES','grp','Comisiones de venta'],['Comisión MercadoPago','ind'],['Comisión ML','ind'],['Shopify MK — Txn','ind'],['Shopify MT — Txn','ind'],
     ['TOTAL MARKETING','grp','Marketing'],['The Link It','ind'],['Meta Ads','ind'],['Google Ads','ind'],['MercadoLibre Ads','ind'],
@@ -3366,7 +3371,7 @@ async function xPnlG(){
     ${C.venta&&C.agencia?`<p class="xsmall" style="margin-top:14px">Marketing se lleva ${pct(C.mkt)} de la venta; el fee de agencia (${clp(C.agencia)}) es ${pct(C.agencia)}${C.agencia>ab(v('Meta Ads',i))?', más que lo invertido en anuncios de Meta':''}.</p>`:''}</section>
   <section class="xp"><div class="xp-h"><h2>Estado de resultados</h2><span class="note">% sobre venta bruta del mes</span></div>
     <div class="xtw"><table class="xt" style="min-width:640px"><thead><tr><th>Concepto</th><th class="r">${P?escH(meses[pi]):''}</th><th class="r">${escH(meses[i])}</th><th class="r">% venta</th></tr></thead><tbody>${tabla}</tbody></table></div>
-    <p class="xsmall" style="margin-top:10px">Fuente: hoja P&L. Los gastos se cargan al cierre de cada mes (ver Estado del sistema).</p></section>`;
+    <p class="xsmall" style="margin-top:10px">Fuente: hoja P&L. Los gastos se cargan al cierre de cada mes (ver Estado del sistema). Los envíos cobrados suman al ingreso total y también bajan el costo de envíos; en el resultado neto se cuentan una sola vez.</p></section>`;
 }
 
 // ── CONVERSIÓN ──
@@ -4133,7 +4138,9 @@ async function gMetaMes(){
     if(!PNL.rows.length){window._pnlP=window._pnlP||fetch(CSV_PNL).then(r=>r.text()).then(t=>{PNL=parsePnL(t);pnlLoaded=true;}).finally(()=>{window._pnlP=null;});await window._pnlP;}
     const hoy=new Date(),mes=xIso(hoy).slice(0,7),ini=mes+'-01',dias=new Date(hoy.getFullYear(),hoy.getMonth()+1,0).getDate(),dia=hoy.getDate();
     // Las ventas B2B no cuentan para la meta (22-dic-2026).
-    const mtd=DATA.filter(r=>r.vb>0&&r.fecha>=ini&&r.fecha<=gHoy()&&String(r.canal||'').toUpperCase()!=='B2B').reduce((s,r)=>s+r.vb,0),proy=mtd/dia*dias;
+    // La venta ya viene sin los códigos de descuento y se suman los envíos cobrados a clientes (31-dic-2026).
+    const delMes=DATA.filter(r=>r.vb>0&&r.fecha>=ini&&r.fecha<=gHoy()&&String(r.canal||'').toUpperCase()!=='B2B');
+    const vProd=delMes.reduce((s,r)=>s+r.vb,0),vEnv=delMes.reduce((s,r)=>s+(r.envioCobradoSH||0),0),mtd=vProd+vEnv,proy=mtd/dia*dias;
     const N=gPlan(mes,'Neutro'),O=gPlan(mes,'Optimista'),P=gPlan(mes,'Pesimista');
     if(!N){el.innerHTML='<div class="xsmall">Carga el flujo de caja para ver la meta del mes.</div>';return;}
     const fijos=gFijosPlan(N),varPlan=(N.costo+N.log+(N.com||0))/100,bePlan=fijos/(1-varPlan);
@@ -4153,6 +4160,7 @@ async function gMetaMes(){
     const ok=proy>=meta,okBe=proy>=Math.max(bePlan,beReal);
     el.innerHTML=`<div style="display:flex;flex-wrap:wrap;gap:22px;align-items:flex-start">
       <div style="flex:1 1 230px"><div class="xk-l">Venta del mes / meta · escenario neutro</div><div class="xk-v">${clp(mtd)} <span style="opacity:.45;font-weight:400">/ ${clp(meta)}</span></div><div class="xsmall" style="margin-top:2px">${xP(meta?mtd/meta:0,0)} de la meta · día ${dia} de ${dias}</div>
+        <div class="xsmall" style="margin-top:4px;line-height:1.5">Productos ${clp(vProd)} + envíos cobrados ${clp(vEnv)}</div>
         <div class="xsmall" style="margin-top:4px;line-height:1.5">Optimista ${O?clp(O.ventas):'–'} · Pesimista ${P?clp(P.ventas):'–'}</div></div>
       <div style="flex:1 1 230px"><div class="xk-l">Mínimo para no perder · punto de equilibrio</div><div class="xk-v">${clp(Math.max(bePlan,beReal))}</div>
         <div class="xsmall" style="margin-top:4px;line-height:1.5">Según el flujo: ${clp(bePlan)} (gastos ${clp(fijos)}${N.sueldo?' con sueldo':''}${N.cuota?' y cuota':''}). ${txtReal}</div></div>
@@ -4173,7 +4181,7 @@ async function gMetaControlHtml(){
   const rec=f.slice(1).map(c=>{const m=String(c[0]||'').match(/(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})/);return m?{fecha:m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0'),monto:+String(c[2]||'').replace(/[^\d]/g,'')||0}:null;}).filter(Boolean);
   if(!rec.length)return'';
   const hoy=gHoy(),d=new Date(hoy+'T12:00:00'),hace=n=>{const x=new Date(d);x.setDate(x.getDate()-n);return xIso(x);};
-  const venta=a=>DATA.filter(r=>r.vb>0&&r.fecha>=a&&r.fecha<=hoy&&String(r.canal||'').toUpperCase()!=='B2B').reduce((s,r)=>s+r.vb,0);
+  const venta=a=>DATA.filter(r=>r.vb>0&&r.fecha>=a&&r.fecha<=hoy&&String(r.canal||'').toUpperCase()!=='B2B').reduce((s,r)=>s+xCob(r),0);
   const meta=a=>rec.filter(r=>r.fecha>=a&&r.fecha<=hoy).reduce((s,r)=>s+r.monto,0);
   const num=x=>x.toFixed(1).replace('.',',');
   const fila=(lbl,a)=>{const v=venta(a),m=meta(a);
